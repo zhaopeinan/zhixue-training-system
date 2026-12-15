@@ -91,6 +91,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/11-admin-submissions.png"><img src="docs/screenshots/11-admin-submissions.png" width="100%" alt="管理员学员提交筛选、搜索与 CSV 导出" /></a>
 </p>
 <p align="center"><sub>管理员 · 学员提交状态筛选、姓名/账号/手机号搜索与 CSV 导出</sub></p>
+<p align="center">
+  <a href="docs/screenshots/12-submit-confirm.png"><img src="docs/screenshots/12-submit-confirm.png" width="70%" alt="正式提交确认弹窗" /></a>
+</p>
+<p align="center"><sub>正式提交 · 文件摘要、锁定提示与二次确认</sub></p>
 
 </details>
 

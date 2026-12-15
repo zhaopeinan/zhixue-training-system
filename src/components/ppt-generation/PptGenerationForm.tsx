@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SubmitConfirmDialog } from "@/components/SubmitConfirmDialog";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import {
@@ -65,6 +66,7 @@ export function PptGenerationForm({
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(status === "submitted");
   const [dragging, setDragging] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const locked = readOnly || submitted || status === "submitted";
   const progress = submitted || status === "submitted" ? 100 : pptGenerationProgress(data);
@@ -134,8 +136,13 @@ export function PptGenerationForm({
     }
   }
 
+  function requestSubmit() {
+    if (!data.resultFile || running) return;
+    setConfirmOpen(true);
+  }
+
   async function submitResult() {
-    if (!window.confirm("正式提交后，上传的 PPT 成果将锁定，不能再替换。确认提交吗？")) return;
+    setConfirmOpen(false);
     setRunning("submit");
     setError("");
     try {
@@ -212,9 +219,18 @@ export function PptGenerationForm({
 
         {data.resultFile && !locked && <div className="mt-6 flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div><p className="text-sm font-bold">确认文件后正式提交</p><p className="mt-1 text-xs leading-5 text-muted-foreground">提交后不能替换文件。若需修改，请先重新上传最终版本并下载复核。</p></div>
-          <Button type="button" className="shrink-0" disabled={Boolean(running)} onClick={() => void submitResult()}>{running === "submit" ? <LoaderCircle className="animate-spin" /> : <CheckCircle2 />}{running === "submit" ? "正在提交…" : "正式提交 PPT 成果"}</Button>
+          <Button type="button" className="shrink-0" disabled={Boolean(running)} onClick={requestSubmit}>{running === "submit" ? <LoaderCircle className="animate-spin" /> : <CheckCircle2 />}{running === "submit" ? "正在提交…" : "正式提交 PPT 成果"}</Button>
         </div>}
       </section>
+      <SubmitConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        resultLabel="PPT 成果"
+        fileName={data.resultFile?.fileName}
+        fileSize={data.resultFile?.fileSize}
+        pending={running === "submit"}
+        onConfirm={() => void submitResult()}
+      />
     </div>
   );
 }

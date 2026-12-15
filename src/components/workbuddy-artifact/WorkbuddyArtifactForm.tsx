@@ -3,6 +3,7 @@ import { AlertTriangle, BookOpenCheck, Check, CheckCircle2, Download, FileCheck2
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SubmitConfirmDialog } from "@/components/SubmitConfirmDialog";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import { DEFAULT_WORKBUDDY_DOWNLOAD_URL } from "@contracts/deepResearch";
@@ -42,6 +43,7 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(status === "submitted");
   const [dragging, setDragging] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const locked = readOnly || submitted || status === "submitted";
   const progress = submitted || status === "submitted" ? 100 : workbuddyArtifactProgress(data);
@@ -113,8 +115,13 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
     }
   }
 
+  function requestSubmit() {
+    if (!data.resultFile || running) return;
+    setConfirmOpen(true);
+  }
+
   async function submitResult() {
-    if (!window.confirm(`正式提交后，上传的${config.resultNoun}将锁定，不能再替换。确认提交吗？`)) return;
+    setConfirmOpen(false);
     setRunning("submit");
     setError("");
     try {
@@ -160,8 +167,17 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
           <div className={`mt-6 rounded-lg border border-dashed p-6 text-center transition-colors ${dragging ? "border-primary bg-secondary/50" : "bg-secondary/15"}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files[0] ?? null); }}><BookOpenCheck className="mx-auto size-8 text-primary" /><p className="mt-3 text-sm font-semibold">拖拽成果到这里，或点击选择文件</p><p className="mt-1 text-xs text-muted-foreground">支持 {requirements.extensions.join("、")}，单文件最大 {maxMb}MB</p><input ref={fileInputRef} type="file" accept={requirements.extensions.join(",")} className="sr-only" id="workbuddy-artifact-result-file" disabled={Boolean(running)} onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} /><Button type="button" variant="outline" className="mt-4" disabled={Boolean(running)} onClick={() => fileInputRef.current?.click()}>选择成果文件</Button></div>
           {selectedFile && <div className="mt-4 flex flex-col gap-3 rounded-lg border bg-secondary/25 p-4 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{selectedFile.name}</p><p className="mt-1 text-xs text-muted-foreground">{formatFileSize(selectedFile.size)}</p></div><Button type="button" disabled={Boolean(running)} onClick={() => void uploadResult()}>{running === "upload" ? <LoaderCircle className="animate-spin" /> : data.resultFile ? <RefreshCw /> : <Upload />}{running === "upload" ? "正在上传…" : data.resultFile ? "替换为当前文件" : "上传并保存成果"}</Button></div>}
         </>}
-        {data.resultFile && !locked && <div className="mt-6 flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold">确认文件后正式提交</p><p className="mt-1 text-xs leading-5 text-muted-foreground">提交后不能替换文件。若需修改，请先重新上传最终版本并下载复核。</p></div><Button type="button" className="shrink-0" disabled={Boolean(running)} onClick={() => void submitResult()}>{running === "submit" ? <LoaderCircle className="animate-spin" /> : <CheckCircle2 />}{running === "submit" ? "正在提交…" : "正式提交成果"}</Button></div>}
+        {data.resultFile && !locked && <div className="mt-6 flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold">确认文件后正式提交</p><p className="mt-1 text-xs leading-5 text-muted-foreground">提交后不能替换文件。若需修改，请先重新上传最终版本并下载复核。</p></div><Button type="button" className="shrink-0" disabled={Boolean(running)} onClick={requestSubmit}>{running === "submit" ? <LoaderCircle className="animate-spin" /> : <CheckCircle2 />}{running === "submit" ? "正在提交…" : "正式提交成果"}</Button></div>}
       </section>
+      <SubmitConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        resultLabel={config.resultNoun}
+        fileName={data.resultFile?.fileName}
+        fileSize={data.resultFile?.fileSize}
+        pending={running === "submit"}
+        onConfirm={() => void submitResult()}
+      />
     </div>
   );
 }
