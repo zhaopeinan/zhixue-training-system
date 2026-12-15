@@ -85,6 +85,7 @@ export const classAccess = mysqlTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
+    lastSeenAt: timestamp("lastSeenAt"),
   },
   (table) => [uniqueIndex("class_access_unique").on(table.classId, table.userId)],
 );

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, trainingCases, trainingClasses } from "@db/schema";
+import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, trainingCases, trainingClasses, users } from "@db/schema";
 import { normalizeDeepResearchData } from "@contracts/deepResearch";
 import { normalizePptGenerationData } from "@contracts/pptGeneration";
 import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
@@ -54,11 +54,11 @@ export const classRouter = createRouter({
     const visible = ctx.user.role === "admin" ? allClasses : allClasses.filter((item) => item.status === "active");
     const [materialRows, accessRows, caseRows] = await Promise.all([
       db.select({ id: materials.id, classId: materials.classId }).from(materials),
-      db.select({ classId: classAccess.classId, createdAt: classAccess.createdAt }).from(classAccess).where(eq(classAccess.userId, ctx.user.id)),
+      db.select({ classId: classAccess.classId, createdAt: classAccess.createdAt, lastSeenAt: classAccess.lastSeenAt }).from(classAccess).where(eq(classAccess.userId, ctx.user.id)),
       db.select({ id: trainingCases.id, classId: trainingCases.classId, title: trainingCases.title }).from(trainingCases).where(eq(trainingCases.status, "active")),
     ]);
     const unlocked = new Set(accessRows.map((item) => item.classId));
-    const accessAt = new Map(accessRows.map((item) => [item.classId, item.createdAt]));
+    const accessAt = new Map(accessRows.map((item) => [item.classId, item.lastSeenAt ?? item.createdAt]));
     const caseCountByClass = new Map<number, number>();
     for (const row of caseRows) caseCountByClass.set(row.classId, (caseCountByClass.get(row.classId) ?? 0) + 1);
 
@@ -136,6 +136,11 @@ export const classRouter = createRouter({
       const row = await getAccessibleClass(input.classId, ctx.user.role);
       const unlocked = await hasClassAccess(ctx.user.id, input.classId, ctx.user.role);
       if (!unlocked) return { ...classSummary(row), unlocked: false, materials: [] };
+      if (ctx.user.role !== "admin") {
+        // `createdAt` is the first join; `lastSeenAt` tracks every subsequent
+        // visit so administrators can see who actually opened the class.
+        await getDb().update(classAccess).set({ lastSeenAt: new Date() }).where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, ctx.user.id)));
+      }
       const rows = await getDb()
         .select({
           id: materials.id,
@@ -153,6 +158,70 @@ export const classRouter = createRouter({
       return { ...classSummary(row), unlocked: true, materials: rows };
     }),
 
+  members: adminQuery
+    .input(z.object({ classId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      await getAccessibleClass(input.classId, "admin");
+      const db = getDb();
+      const rows = await db
+        .select({
+          userId: users.id,
+          name: users.name,
+          username: users.username,
+          phone: users.phone,
+          userStatus: users.status,
+          joinedAt: classAccess.createdAt,
+          lastSeenAt: classAccess.lastSeenAt,
+        })
+        .from(classAccess)
+        .innerJoin(users, eq(classAccess.userId, users.id))
+        .where(eq(classAccess.classId, input.classId))
+        .orderBy(desc(classAccess.lastSeenAt), desc(classAccess.createdAt), asc(users.id));
+      const activity = await db
+        .select({
+          userId: caseSubmissions.userId,
+          submissionCount: sql<number>`count(*)`,
+          submittedCount: sql<number>`sum(case when ${caseSubmissions.status} = 'submitted' then 1 else 0 end)`,
+          lastActivityAt: sql<Date | null>`max(${caseSubmissions.updatedAt})`,
+        })
+        .from(caseSubmissions)
+        .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
+        .where(eq(trainingCases.classId, input.classId))
+        .groupBy(caseSubmissions.userId);
+      const activityByUser = new Map(activity.map((item) => [item.userId, item]));
+      return rows.map((row) => {
+        const stats = activityByUser.get(row.userId);
+        return {
+          ...row,
+          lastSeenAt: row.lastSeenAt ?? row.joinedAt,
+          submissionCount: Number(stats?.submissionCount ?? 0),
+          submittedCount: Number(stats?.submittedCount ?? 0),
+          lastActivityAt: stats?.lastActivityAt ?? null,
+        };
+      });
+    }),
+
+  revokeAccess: adminQuery
+    .input(z.object({ classId: z.number().int().positive(), userId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      await getAccessibleClass(input.classId, "admin");
+      const db = getDb();
+      const [access] = await db
+        .select({ id: classAccess.id })
+        .from(classAccess)
+        .where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, input.userId)))
+        .limit(1);
+      if (!access) throw new TRPCError({ code: "NOT_FOUND", message: "该学员未解锁本班或访问已被撤销" });
+      const folders = await db.select({ id: driveFolders.id }).from(driveFolders).where(eq(driveFolders.classId, input.classId));
+      await db.transaction(async (tx) => {
+        if (folders.length) {
+          await tx.delete(driveFolderAccess).where(and(inArray(driveFolderAccess.folderId, folders.map((folder) => folder.id)), eq(driveFolderAccess.userId, input.userId)));
+        }
+        await tx.delete(classAccess).where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, input.userId)));
+      });
+      return { ok: true };
+    }),
+
   unlock: authedQuery
     .input(z.object({ classId: z.number().int().positive(), password: z.string().min(1, "请输入培训班访问密码") }))
     .mutation(async ({ ctx, input }) => {
@@ -160,8 +229,8 @@ export const classRouter = createRouter({
       if (!(await verifyPassword(input.password, row.accessPasswordHash))) {
         throw new TRPCError({ code: "FORBIDDEN", message: "访问密码不正确，请向管理员确认" });
       }
-      await getDb().insert(classAccess).values({ classId: input.classId, userId: ctx.user.id }).onDuplicateKeyUpdate({
-        set: { createdAt: new Date() },
+      await getDb().insert(classAccess).values({ classId: input.classId, userId: ctx.user.id, lastSeenAt: new Date() }).onDuplicateKeyUpdate({
+        set: { lastSeenAt: new Date() },
       });
       return { ok: true };
     }),

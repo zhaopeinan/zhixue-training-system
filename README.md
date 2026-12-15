@@ -95,6 +95,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/12-submit-confirm.png"><img src="docs/screenshots/12-submit-confirm.png" width="70%" alt="正式提交确认弹窗" /></a>
 </p>
 <p align="center"><sub>正式提交 · 文件摘要、锁定提示与二次确认</sub></p>
+<p align="center">
+  <a href="docs/screenshots/13-class-members.png"><img src="docs/screenshots/13-class-members.png" width="100%" alt="班级成员与访问管理" /></a>
+</p>
+<p align="center"><sub>管理员 · 班级成员、最后进入时间、案例记录与单独撤销访问</sub></p>
 
 </details>
 
@@ -113,6 +117,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | 模块 | 学员 | 管理员 |
 | --- | --- | --- |
 | 培训班 | 浏览可加入班次，输入班级密码解锁 | 新建/编辑/归档班次，设置与重置访问密码 |
+| 班级成员 | — | 查看解锁学员、最后进入时间、案例记录，撤销单个学员访问 |
 | PDF 课件 | 在线阅读、缩放、翻页、页码跳转、续读、下载 | 上传、重命名、删除 |
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
 | 案例实训 | 12 种案例类型，结构化表单或成果文件提交 | 创建班级案例、调整顺序、归档、查看提交 |
@@ -334,9 +339,9 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 登录态过期回跳与 PDF 课件续读
 - [x] 管理端概览、监控与提交查看
 - [x] 提交列表状态筛选、搜索与 CSV 导出
+- [x] 班级成员列表、最后进入时间与单学员访问撤销
 - [ ] 管理员复核闭环：通过/退回、评语与学员修改
 - [ ] 大文件上传进度、取消与重试
-- [ ] 班级成员列表与单学员访问撤销
 - [ ] PDF 目录、缩略图与全文搜索
 - [ ] 通知、公告与截止日期提醒
 

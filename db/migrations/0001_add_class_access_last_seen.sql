@@ -1,0 +1,1 @@
+ALTER TABLE `class_access` ADD `lastSeenAt` timestamp;

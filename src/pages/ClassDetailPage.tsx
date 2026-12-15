@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, BookOpen, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClassCases } from "@/components/ClassCases";
 import { ClassDrive } from "@/components/ClassDrive";
+import { ClassMembers } from "@/components/ClassMembers";
 import { ClassFormDialog, type EditableClass } from "@/components/ClassFormDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -34,9 +35,9 @@ export default function ClassDetailPage() {
   const [renameTitle, setRenameTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<MaterialItem | null>(null);
   const [downloadId, setDownloadId] = useState<number | null>(null);
-  const [section, setSection] = useState<"materials" | "drive" | "cases">(() => {
+  const [section, setSection] = useState<"materials" | "drive" | "cases" | "members">(() => {
     const tab = searchParams.get("tab");
-    return tab === "drive" || tab === "cases" ? tab : "materials";
+    return tab === "drive" || tab === "cases" || tab === "members" ? tab : "materials";
   });
   const isAdmin = user?.role === "admin";
 
@@ -135,6 +136,7 @@ export default function ClassDetailPage() {
         <button type="button" role="tab" aria-selected={section === "materials"} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
         <button type="button" role="tab" aria-selected={section === "drive"} onClick={() => setSection("drive")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
         <button type="button" role="tab" aria-selected={section === "cases"} onClick={() => setSection("cases")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
+        {isAdmin && <button type="button" role="tab" aria-selected={section === "members"} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
       </div>
 
       {section === "materials" ? (
@@ -175,6 +177,8 @@ export default function ClassDetailPage() {
       </section>
       ) : section === "drive" ? (
         <div className="mt-7"><ClassDrive classId={classId} isAdmin={Boolean(isAdmin)} /></div>
+      ) : section === "members" && isAdmin ? (
+        <div className="mt-7"><ClassMembers classId={classId} /></div>
       ) : (
         <div className="mt-7"><ClassCases classId={classId} isAdmin={Boolean(isAdmin)} /></div>
       )}
