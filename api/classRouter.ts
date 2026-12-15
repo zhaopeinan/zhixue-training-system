@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, trainingCases, trainingClasses } from "@db/schema";
 import { normalizeDeepResearchData } from "@contracts/deepResearch";
 import { normalizePptGenerationData } from "@contracts/pptGeneration";
@@ -52,16 +52,82 @@ export const classRouter = createRouter({
     const db = getDb();
     const allClasses = await db.select().from(trainingClasses).orderBy(desc(trainingClasses.updatedAt));
     const visible = ctx.user.role === "admin" ? allClasses : allClasses.filter((item) => item.status === "active");
-    const [materialRows, accessRows] = await Promise.all([
+    const [materialRows, accessRows, caseRows] = await Promise.all([
       db.select({ id: materials.id, classId: materials.classId }).from(materials),
-      db.select({ classId: classAccess.classId }).from(classAccess).where(eq(classAccess.userId, ctx.user.id)),
+      db.select({ classId: classAccess.classId, createdAt: classAccess.createdAt }).from(classAccess).where(eq(classAccess.userId, ctx.user.id)),
+      db.select({ id: trainingCases.id, classId: trainingCases.classId, title: trainingCases.title }).from(trainingCases).where(eq(trainingCases.status, "active")),
     ]);
     const unlocked = new Set(accessRows.map((item) => item.classId));
-    return visible.map((row) => ({
-      ...classSummary(row),
-      materialCount: materialRows.filter((item) => item.classId === row.id).length,
-      unlocked: ctx.user.role === "admin" || unlocked.has(row.id),
-    }));
+    const accessAt = new Map(accessRows.map((item) => [item.classId, item.createdAt]));
+    const caseCountByClass = new Map<number, number>();
+    for (const row of caseRows) caseCountByClass.set(row.classId, (caseCountByClass.get(row.classId) ?? 0) + 1);
+
+    type Progress = { submitted: number; drafts: number; latestDraftId: number | null; latestDraftTitle: string | null; lastActivityAt: Date | null };
+    const progressByClass = new Map<number, Progress>();
+    const emptyProgress = (): Progress => ({ submitted: 0, drafts: 0, latestDraftId: null, latestDraftTitle: null, lastActivityAt: null });
+
+    if (ctx.user.role === "admin") {
+      // Admin cards show submission totals for the class, not personal progress.
+      const rows = await db
+        .select({
+          classId: trainingCases.classId,
+          status: caseSubmissions.status,
+          count: sql<number>`count(*)`,
+        })
+        .from(caseSubmissions)
+        .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
+        .where(eq(trainingCases.status, "active"))
+        .groupBy(trainingCases.classId, caseSubmissions.status);
+      for (const row of rows) {
+        const current = progressByClass.get(row.classId) ?? emptyProgress();
+        if (row.status === "submitted") current.submitted += Number(row.count);
+        else current.drafts += Number(row.count);
+        progressByClass.set(row.classId, current);
+      }
+    } else {
+      const rows = await db
+        .select({
+          caseId: caseSubmissions.caseId,
+          classId: trainingCases.classId,
+          title: trainingCases.title,
+          status: caseSubmissions.status,
+          updatedAt: caseSubmissions.updatedAt,
+        })
+        .from(caseSubmissions)
+        .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
+        .where(and(eq(caseSubmissions.userId, ctx.user.id), eq(trainingCases.status, "active")));
+      for (const row of rows) {
+        const current = progressByClass.get(row.classId) ?? emptyProgress();
+        if (row.status === "submitted") {
+          current.submitted += 1;
+        } else {
+          current.drafts += 1;
+          if (!current.lastActivityAt || row.updatedAt > current.lastActivityAt) {
+            current.latestDraftId = row.caseId;
+            current.latestDraftTitle = row.title;
+          }
+        }
+        if (!current.lastActivityAt || row.updatedAt > current.lastActivityAt) current.lastActivityAt = row.updatedAt;
+        progressByClass.set(row.classId, current);
+      }
+    }
+
+    return visible.map((row) => {
+      const progress = progressByClass.get(row.id);
+      return {
+        ...classSummary(row),
+        materialCount: materialRows.filter((item) => item.classId === row.id).length,
+        unlocked: ctx.user.role === "admin" || unlocked.has(row.id),
+        caseCount: caseCountByClass.get(row.id) ?? 0,
+        submittedCaseCount: progress?.submitted ?? 0,
+        draftCaseCount: progress?.drafts ?? 0,
+        // Only a student has a personal "continue" target. Prefer the most
+        // recently touched draft; fall back to the access time for display.
+        continueCaseId: ctx.user.role === "user" ? progress?.latestDraftId ?? null : null,
+        continueCaseTitle: ctx.user.role === "user" ? progress?.latestDraftTitle ?? null : null,
+        lastActivityAt: progress?.lastActivityAt ?? accessAt.get(row.id) ?? null,
+      };
+    });
   }),
 
   get: authedQuery

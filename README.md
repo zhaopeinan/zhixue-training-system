@@ -57,10 +57,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 ## 界面预览
 
 <p align="center">
-  <a href="docs/screenshots/03-student-classes.png"><img src="docs/screenshots/03-student-classes.png" width="49%" alt="学员端：我的培训与班级解锁" /></a>
+  <a href="docs/screenshots/03-student-classes.png"><img src="docs/screenshots/03-student-classes.png" width="49%" alt="学员端：班级进度与继续学习" /></a>
   <a href="docs/screenshots/09-admin-overview.png"><img src="docs/screenshots/09-admin-overview.png" width="49%" alt="管理端：数据概览" /></a>
 </p>
-<p align="center"><sub>学员端 · 我的培训与班级解锁</sub> &nbsp;&nbsp;&nbsp;&nbsp; <sub>管理端 · 班次、案例、用户与提交概览</sub></p>
+<p align="center"><sub>学员端 · 班级进度与继续学习</sub> &nbsp;&nbsp;&nbsp;&nbsp; <sub>管理端 · 班次、案例、用户与提交概览</sub></p>
 
 <p align="center">
   <a href="docs/screenshots/05-pdf-reader.png"><img src="docs/screenshots/05-pdf-reader.png" width="49%" alt="PDF 课件阅读器：页码跳转、缩放与续读" /></a>

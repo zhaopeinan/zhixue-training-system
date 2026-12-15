@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpenText, ChevronRight, FileText, LockKeyhole, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpenText, CheckCircle2, ChevronRight, FileText, LockKeyhole, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -9,6 +9,7 @@ import { ClassFormDialog, type EditableClass } from "@/components/ClassFormDialo
 import { Input } from "@/components/ui/input";
 import { UnlockClassDialog } from "@/components/UnlockClassDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { filterClasses, type ClassFilter } from "@/lib/classFilters";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import { setSessionToken } from "@/lib/session";
@@ -19,6 +20,7 @@ export default function ClassListPage() {
   const utils = trpc.useUtils();
   const classesQuery = trpc.classes.list.useQuery();
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<ClassFilter>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EditableClass | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<{ id: number; name: string } | null>(null);
@@ -35,10 +37,25 @@ export default function ClassListPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  const filtered = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return (classesQuery.data ?? []).filter((item) => !keyword || `${item.name} ${item.category} ${item.description ?? ""}`.toLowerCase().includes(keyword));
-  }, [classesQuery.data, search]);
+  const filtered = useMemo(
+    () => filterClasses(classesQuery.data ?? [], { role: isAdmin ? "admin" : "user", filter, search }),
+    [classesQuery.data, filter, isAdmin, search],
+  );
+  const filterOptions: Array<{ key: ClassFilter; label: string }> = isAdmin
+    ? [
+        { key: "all", label: "全部" },
+        { key: "inProgress", label: "进行中" },
+        { key: "archived", label: "已归档" },
+      ]
+    : [
+        { key: "all", label: "全部" },
+        { key: "inProgress", label: "进行中" },
+        { key: "completed", label: "已完成" },
+        { key: "locked", label: "待解锁" },
+      ];
+  const hasFilter = filter !== "all";
+  const emptyTitle = search || hasFilter ? "没有找到匹配的培训班" : isAdmin ? "还没有培训班" : "暂无可用培训班";
+  const emptyHint = search ? "试试其他关键词，或清除筛选条件。" : hasFilter ? "试试切换筛选条件，或查看全部班级。" : isAdmin ? "从新建第一个培训班开始。" : "请联系管理员创建培训班。";
 
   function openClass(item: { id: number; name: string; unlocked: boolean }) {
     if (item.unlocked) navigate(`/classes/${item.id}`);
@@ -59,6 +76,20 @@ export default function ClassListPage() {
       <div className="relative mt-8 max-w-xl">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input className="form-input pl-10" placeholder="搜索培训班名称、分类或简介" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="搜索培训班" />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="筛选培训班">
+        {filterOptions.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={filter === option.key}
+            onClick={() => setFilter(option.key)}
+            className={`min-h-9 rounded-full border px-3.5 text-sm font-medium transition-colors ${filter === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
 
       <div className="mt-8 flex items-center justify-between border-b pb-3">
@@ -87,9 +118,10 @@ export default function ClassListPage() {
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center border-b py-20 text-center">
           <BookOpenText className="size-9 text-muted-foreground" aria-hidden="true" />
-          <p className="mt-4 font-semibold">{search ? "没有找到匹配的培训班" : isAdmin ? "还没有培训班" : "暂无可用培训班"}</p>
-          <p className="mt-2 text-sm text-muted-foreground">{search ? "试试其他关键词。" : isAdmin ? "从新建第一个培训班开始。" : "请联系管理员创建培训班。"}</p>
-          {isAdmin && !search && <Button className="mt-5" onClick={() => { setEditing(null); setFormOpen(true); }}><Plus />新建培训班</Button>}
+          <p className="mt-4 font-semibold">{emptyTitle}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{emptyHint}</p>
+          {hasFilter && <Button className="mt-5" variant="outline" onClick={() => setFilter("all")}>查看全部培训班</Button>}
+          {isAdmin && !search && !hasFilter && <Button className="mt-5" onClick={() => { setEditing(null); setFormOpen(true); }}><Plus />新建培训班</Button>}
         </div>
       ) : (
         <div className="grid gap-4 pt-5 md:grid-cols-2 xl:gap-5">
@@ -98,27 +130,52 @@ export default function ClassListPage() {
               <button type="button" onClick={() => openClass(item)} className="flex min-h-44 flex-1 cursor-pointer flex-col p-5 text-left sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                   <Badge variant="secondary">{item.category}</Badge>
-                  <span className={`flex items-center gap-1.5 text-xs ${item.unlocked ? "text-[oklch(var(--success))]" : "text-muted-foreground"}`}>
-                    <span className="status-dot" />{item.status === "archived" ? "已归档" : item.unlocked ? "可进入" : "待验证"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {!isAdmin && item.caseCount > 0 && item.submittedCaseCount >= item.caseCount && <Badge variant="secondary"><CheckCircle2 />已完成</Badge>}
+                    <span className={`flex items-center gap-1.5 text-xs ${item.unlocked ? "text-[oklch(var(--success))]" : "text-muted-foreground"}`}>
+                      <span className="status-dot" />{item.status === "archived" ? "已归档" : item.unlocked ? "可进入" : "待验证"}
+                    </span>
+                  </div>
                 </div>
                 <h3 className="mt-5 text-xl font-bold leading-7 group-hover:text-primary">{item.name}</h3>
                 <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{item.description || "暂无培训简介"}</p>
+                {!isAdmin && item.unlocked && item.caseCount > 0 && (
+                  <div className="mt-4 rounded-lg border bg-secondary/30 p-3">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <span className="font-semibold">案例进度</span>
+                      <span className="font-semibold text-primary">{item.submittedCaseCount} / {item.caseCount}</span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={item.caseCount} aria-valuenow={item.submittedCaseCount} aria-label={`${item.name}案例进度`}>
+                      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round((item.submittedCaseCount / item.caseCount) * 100)}%` }} />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                      <span>{item.submittedCaseCount >= item.caseCount ? "全部案例已正式提交" : `待完成 ${item.caseCount - item.submittedCaseCount} 个案例`}{item.draftCaseCount > 0 ? ` · ${item.draftCaseCount} 个草稿` : ""}</span>
+                      {item.lastActivityAt && <span>最近活动 {formatDate(item.lastActivityAt)}</span>}
+                    </div>
+                  </div>
+                )}
                 <div className="mt-auto flex items-center justify-between gap-3 pt-5 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5"><FileText className="size-4" />{item.materialCount} 份课件</span>
                   <span>更新于 {formatDate(item.updatedAt)}</span>
                 </div>
               </button>
-              <div className="flex min-h-14 items-center justify-between border-t px-4">
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.unlocked ? <BookOpenText className="size-4" /> : <LockKeyhole className="size-4" />}{item.unlocked ? "进入学习" : "输入密码解锁"}</span>
-                <div className="flex items-center">
+              <div className="flex min-h-14 items-center justify-between gap-2 border-t px-4">
+                <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  {item.unlocked ? <BookOpenText className="size-4 shrink-0" /> : <LockKeyhole className="size-4 shrink-0" />}
+                  <span className="truncate">{item.unlocked ? (item.continueCaseId ? `继续：${item.continueCaseTitle ?? "上次案例"}` : "进入学习") : "输入密码解锁"}</span>
+                </span>
+                <div className="flex shrink-0 items-center gap-1">
                   {isAdmin && (
                     <>
                       <Button variant="ghost" size="icon" aria-label={`编辑${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}><Pencil /></Button>
                       <Button variant="ghost" size="icon" aria-label={`删除${item.name}`} className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(item)}><Trash2 /></Button>
                     </>
                   )}
-                  <Button variant="ghost" size="icon" aria-label={`打开${item.name}`} onClick={() => openClass(item)}><ChevronRight /></Button>
+                  {!isAdmin && item.unlocked && item.continueCaseId ? (
+                    <Button size="sm" onClick={() => navigate(`/classes/${item.id}/cases/${item.continueCaseId}`)} aria-label={`继续${item.continueCaseTitle ?? "上次案例"}`}>继续学习<ArrowRight /></Button>
+                  ) : (
+                    <Button variant="ghost" size="icon" aria-label={`打开${item.name}`} onClick={() => openClass(item)}><ChevronRight /></Button>
+                  )}
                 </div>
               </div>
             </article>
