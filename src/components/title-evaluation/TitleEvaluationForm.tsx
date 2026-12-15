@@ -3,6 +3,7 @@ import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Download, 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SubmissionReviewBanner } from "@/components/SubmissionReviewBanner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -248,8 +249,8 @@ const personalFields: FieldSpec[] = [
   { name: "applicationMode", label: "申报方式", type: "select", options: [{ value: "normal", label: "正常申报" }, { value: "exception", label: "破格申报" }] as unknown as string[], required: true },
 ];
 
-export function TitleEvaluationForm({ initialData, status, readOnly = false, onSave, onSubmit }: {
-  initialData?: unknown; status?: SubmissionStatus | null; readOnly?: boolean;
+export function TitleEvaluationForm({ initialData, status, reviewComment, readOnly = false, onSave, onSubmit }: {
+  initialData?: unknown; status?: SubmissionStatus | null; reviewComment?: string | null; readOnly?: boolean;
   onSave?: (data: TitleEvaluationData) => Promise<void>; onSubmit?: (data: TitleEvaluationData) => Promise<void>;
 }) {
   const [data, setData] = useState<TitleEvaluationData>(() => initialData ? normalizeTitleEvaluationData(initialData) : emptyTitleEvaluationData());
@@ -421,9 +422,10 @@ export function TitleEvaluationForm({ initialData, status, readOnly = false, onS
         <div className="min-w-0"><h2 className="text-base font-bold">林致远配套申报材料</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">共 9 类材料，包含 Word、Excel、PDF、TXT 和 CSV 文件。下载后解压即可参考使用。</p></div>
         <Button type="button" asChild className="shrink-0"><a href="/downloads/linzhiyuan-title-evaluation-materials.zip" download="林致远_职称申报材料.zip"><Download />一键下载申报材料</a></Button>
       </div>
+      <div className="mb-6"><SubmissionReviewBanner status={status} comment={reviewComment} resultLabel="职称评聘表单" /></div>
       <div className="rounded-lg border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">填写完整度 {progress.percent}%</span>{locked ? <Badge variant="secondary">只读</Badge> : status === "draft" ? <Badge variant="outline">草稿</Badge> : <Badge variant="outline">未提交</Badge>}</div><p className="mt-1 text-xs text-muted-foreground" role="status" aria-live="polite">{locked ? "当前内容仅供查看，不能修改。" : saveState === "saving" ? "正在保存全部草稿，请稍候…" : saveState === "error" ? `保存失败：${saveError}。修改仍保留在当前页面，请重试。` : saveState === "saved" && lastSaved ? `草稿已保存 ${lastSaved.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : saveState === "unsaved" ? "有尚未保存的修改，将在停止输入后自动保存。" : "修改后自动保存，也可手动保存。"}</p></div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">填写完整度 {progress.percent}%</span>{status === "reviewed" ? <Badge variant="secondary">已通过</Badge> : status === "returned" ? <Badge variant="destructive">已退回</Badge> : locked ? <Badge variant="secondary">只读</Badge> : status === "draft" ? <Badge variant="outline">草稿</Badge> : <Badge variant="outline">未提交</Badge>}</div><p className="mt-1 text-xs text-muted-foreground" role="status" aria-live="polite">{locked ? "当前内容仅供查看，不能修改。" : saveState === "saving" ? "正在保存全部草稿，请稍候…" : saveState === "error" ? `保存失败：${saveError}。修改仍保留在当前页面，请重试。` : saveState === "saved" && lastSaved ? `草稿已保存 ${lastSaved.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : saveState === "unsaved" ? "有尚未保存的修改，将在停止输入后自动保存。" : "修改后自动保存，也可手动保存。"}</p></div>
           {!locked && <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => void persist(data, { manual: true })} disabled={saveState === "saving" || submitting} aria-live="polite">{saveState === "saving" ? <LoaderCircle className="animate-spin" /> : saveState === "saved" ? <CheckCircle2 /> : saveState === "error" ? <AlertCircle /> : <Save />}{saveState === "saving" ? "正在保存…" : saveState === "saved" ? "已保存，重新保存" : saveState === "error" ? "重试保存" : "保存草稿"}</Button><Button type="submit" disabled={submitting || saveState === "saving"}><Send />检查并提交</Button></div>}
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label="表单填写完整度"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} /></div>

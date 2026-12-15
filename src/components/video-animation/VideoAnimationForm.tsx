@@ -6,7 +6,6 @@ import {
   Download,
   FileCheck2,
   LoaderCircle,
-  LockKeyhole,
   Clapperboard,
   RefreshCw,
   Upload,
@@ -15,6 +14,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SubmitConfirmDialog } from "@/components/SubmitConfirmDialog";
+import { SubmissionReviewBanner } from "@/components/SubmissionReviewBanner";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import { isSubmissionLocked, type SubmissionStatus } from "@contracts/cases";
@@ -50,6 +50,7 @@ export function VideoAnimationForm({
   submissionId,
   initialData,
   status,
+  reviewComment,
   readOnly = false,
   onChanged,
 }: {
@@ -58,6 +59,7 @@ export function VideoAnimationForm({
   submissionId?: number;
   initialData?: VideoAnimationData;
   status?: SubmissionStatus | null;
+  reviewComment?: string | null;
   readOnly?: boolean;
   onChanged?: () => void | Promise<unknown>;
 }) {
@@ -71,6 +73,7 @@ export function VideoAnimationForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const locked = readOnly || submitted || isSubmissionLocked(status);
   const progress = submitted || isSubmissionLocked(status) ? 100 : videoAnimationProgress(data);
+  const displayStatus = status === "reviewed" || status === "returned" ? status : submitted ? "submitted" : status;
   const uploadMutation = trpc.cases.uploadVideoResult.useMutation();
   const submitMutation = trpc.cases.submitVideo.useMutation();
   const utils = trpc.useUtils();
@@ -166,6 +169,7 @@ export function VideoAnimationForm({
 
   return (
     <div className="mt-7 space-y-8">
+      <SubmissionReviewBanner status={displayStatus} comment={reviewComment} resultLabel="视频成果" />
       <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="video-steps-heading">
         <div className="flex flex-col gap-4 border-b bg-secondary/35 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div><h2 id="video-steps-heading" className="flex items-center gap-2 text-base font-bold"><Clapperboard className="size-5 text-primary" />视频制作任务流程</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">根据案例一的调研报告在 WorkBuddy 制作视频，本系统仅提供操作指导与结果接收。</p></div>
@@ -186,7 +190,6 @@ export function VideoAnimationForm({
 
       <VideoGuide hasResultFile={Boolean(data.resultFile)} submitted={submitted || isSubmissionLocked(status)} workbuddyDownloadUrl={workbuddyDownloadUrl} onOpenUpload={openUpload} />
 
-      {(submitted || isSubmissionLocked(status)) && <div className="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950"><LockKeyhole className="mt-0.5 size-5 shrink-0" /><div><p className="text-sm font-bold">视频成果已正式提交并锁定</p><p className="mt-1 text-xs leading-5">仍可下载已保存的视频文件，但不能替换或重复提交。</p></div></div>}
       {readOnly && <div className="rounded-lg border bg-secondary/45 p-4 text-xs leading-5 text-muted-foreground">管理员只读视图：可查看并下载学员上传的视频成果，不可代替学员上传或提交。</div>}
       {error && <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" /><div><p className="font-semibold text-destructive">当前操作未完成</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{error}</p></div></div>}
 

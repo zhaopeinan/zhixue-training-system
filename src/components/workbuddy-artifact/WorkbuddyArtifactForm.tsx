@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { AlertTriangle, BookOpenCheck, Check, CheckCircle2, Download, FileCheck2, LoaderCircle, LockKeyhole, RefreshCw, Upload } from "lucide-react";
+import { AlertTriangle, BookOpenCheck, Check, CheckCircle2, Download, FileCheck2, LoaderCircle, RefreshCw, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SubmitConfirmDialog } from "@/components/SubmitConfirmDialog";
+import { SubmissionReviewBanner } from "@/components/SubmissionReviewBanner";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import { isSubmissionLocked, type SubmissionStatus } from "@contracts/cases";
@@ -25,13 +26,14 @@ function toBase64(buffer: ArrayBuffer) {
   return btoa(binary);
 }
 
-export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl = DEFAULT_WORKBUDDY_DOWNLOAD_URL, submissionId, initialData, status, readOnly = false, onChanged }: {
+export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl = DEFAULT_WORKBUDDY_DOWNLOAD_URL, submissionId, initialData, status, reviewComment, readOnly = false, onChanged }: {
   caseId: number;
   caseType: WorkbuddyArtifactCaseType;
   workbuddyDownloadUrl?: string;
   submissionId?: number;
   initialData?: WorkbuddyArtifactData;
   status?: SubmissionStatus | null;
+  reviewComment?: string | null;
   readOnly?: boolean;
   onChanged?: () => void | Promise<unknown>;
 }) {
@@ -48,6 +50,7 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
   const fileInputRef = useRef<HTMLInputElement>(null);
   const locked = readOnly || submitted || isSubmissionLocked(status);
   const progress = submitted || isSubmissionLocked(status) ? 100 : workbuddyArtifactProgress(data);
+  const displayStatus = status === "reviewed" || status === "returned" ? status : submitted ? "submitted" : status;
   const uploadMutation = trpc.cases.uploadWorkbuddyArtifact.useMutation();
   const submitMutation = trpc.cases.submitWorkbuddyArtifact.useMutation();
   const utils = trpc.useUtils();
@@ -145,6 +148,7 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
 
   return (
     <div className="mt-7 space-y-8">
+      <SubmissionReviewBanner status={displayStatus} comment={reviewComment} resultLabel={config.resultNoun} />
       <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="workbuddy-artifact-steps-heading">
         <div className="flex flex-col gap-4 border-b bg-secondary/35 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><h2 id="workbuddy-artifact-steps-heading" className="flex items-center gap-2 text-base font-bold"><BookOpenCheck className="size-5 text-primary" />{config.shortTitle}任务流程</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">在 WorkBuddy 中完成全部操作，本系统提供图文指导、素材下载与结果接收。</p></div><Badge variant="outline" className="w-fit bg-card">完成度 {progress}%</Badge></div>
         <ol className="grid sm:grid-cols-2 lg:grid-cols-4">{workflowSteps.map((step, index) => {
@@ -157,7 +161,6 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
 
       <WorkbuddyArtifactGuide caseType={caseType} hasResultFile={Boolean(data.resultFile)} submitted={submitted || isSubmissionLocked(status)} workbuddyDownloadUrl={workbuddyDownloadUrl} onOpenUpload={openUpload} />
 
-      {(submitted || isSubmissionLocked(status)) && <div className="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950"><LockKeyhole className="mt-0.5 size-5 shrink-0" /><div><p className="text-sm font-bold">{config.resultNoun}已正式提交并锁定</p><p className="mt-1 text-xs leading-5">仍可下载已保存的成果，但不能替换或重复提交。</p></div></div>}
       {readOnly && <div className="rounded-lg border bg-secondary/45 p-4 text-xs leading-5 text-muted-foreground">管理员只读视图：可查看并下载学员上传的{config.resultNoun}，不可代替学员上传或提交。</div>}
       {error && <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" /><div><p className="font-semibold text-destructive">当前操作未完成</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{error}</p></div></div>}
 

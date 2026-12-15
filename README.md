@@ -74,6 +74,12 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 </p>
 <p align="center"><sub>内置实训 · 9 部分结构化表单与自动保存</sub> &nbsp;&nbsp;&nbsp;&nbsp; <sub>管理员 · 班级案例与提交管理</sub></p>
 
+<p align="center">
+  <a href="docs/screenshots/17-review-dialog.png"><img src="docs/screenshots/17-review-dialog.png" width="49%" alt="管理员复核通过与退回弹窗" /></a>
+  <a href="docs/screenshots/18-review-feedback.png"><img src="docs/screenshots/18-review-feedback.png" width="49%" alt="学员端退回意见与重新提交" /></a>
+</p>
+<p align="center"><sub>管理员 · 复核通过/退回与意见</sub> &nbsp;&nbsp;&nbsp;&nbsp; <sub>学员 · 退回意见与重新提交</sub></p>
+
 <details>
 <summary>更多界面截图</summary>
 
@@ -107,6 +113,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/15-new-content.png"><img src="docs/screenshots/15-new-content.png" width="100%" alt="学员端新内容角标" /></a>
 </p>
 <p align="center"><sub>学员端 · 管理员新增课件后的“新”角标</sub></p>
+<p align="center">
+  <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
+</p>
+<p align="center"><sub>学员端 · 复核通过后锁定</sub></p>
 
 </details>
 
@@ -118,6 +128,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 - **学习有路径**：学员从班级密码进入，先读课件，再完成案例，最后正式提交，状态清晰可追踪。
 - **新内容有提示**：管理员新增课件或案例后，学员下次进入班级会看到“新”角标，不用重新翻找。
 - **实作有交付**：案例不是勾选完成，而是结构化表单或真实文件成果；提交后锁定，管理员可复核。
+- **提交有反馈**：管理员可通过或退回并填写意见，学员看到意见后继续修改，直到通过。
 - **运营有抓手**：管理员能看到班次进度、案例提交率、最近提交和系统健康状态。
 - **部署有边界**：单进程即可运行，数据库、存储、账号都在自己的控制范围内。
 
@@ -129,7 +140,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | 班级成员 | — | 查看解锁学员、最后进入时间、案例记录，撤销单个学员访问 |
 | PDF 课件 | 在线阅读、搜索、缩放、翻页、页码跳转、续读、下载 | 上传、重命名、删除、排序 |
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
-| 案例实训 | 12 种案例类型，结构化表单或成果文件提交 | 创建班级案例、调整顺序、归档、查看提交 |
+| 案例实训 | 12 种案例类型，结构化表单或成果文件提交，查看复核结果 | 创建/排序/归档案例，复核通过/退回并填写意见 |
 | 数据概览 | 查看自己的案例进度与提交状态 | 查看班次/案例/用户/提交率与最近提交 |
 | 系统监控 | — | 应用、数据库、存储、内存、磁盘健康检查 |
 | 账号安全 | 手机号注册/登录、图形验证码、修改密码 | 用户搜索、停用/启用、重置密码 |
@@ -351,7 +362,7 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 管理端概览、监控与提交查看
 - [x] 提交列表状态筛选、搜索与 CSV 导出
 - [x] 班级成员列表、最后进入时间与单学员访问撤销
-- [ ] 管理员复核闭环：通过/退回、评语与学员修改
+- [x] 管理员复核闭环：通过/退回、评语与学员修改
 - [ ] 大文件上传进度、取消与重试
 - [ ] PDF 目录、缩略图与全文搜索
 - [ ] 通知、公告与截止日期提醒
