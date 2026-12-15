@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SubmitConfirmDialog } from "@/components/SubmitConfirmDialog";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
+import { isSubmissionLocked, type SubmissionStatus } from "@contracts/cases";
 import { DEFAULT_WORKBUDDY_DOWNLOAD_URL } from "@contracts/deepResearch";
 import { normalizeWorkbuddyArtifactData, workbuddyArtifactProgress, workbuddyArtifactRequirements, type WorkbuddyArtifactCaseType, type WorkbuddyArtifactData } from "@contracts/workbuddyArtifacts";
 import { workbuddyGuides } from "./config";
@@ -30,7 +31,7 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
   workbuddyDownloadUrl?: string;
   submissionId?: number;
   initialData?: WorkbuddyArtifactData;
-  status?: "draft" | "submitted" | null;
+  status?: SubmissionStatus | null;
   readOnly?: boolean;
   onChanged?: () => void | Promise<unknown>;
 }) {
@@ -41,12 +42,12 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [running, setRunning] = useState<"upload" | "download" | "submit" | null>(null);
   const [error, setError] = useState("");
-  const [submitted, setSubmitted] = useState(status === "submitted");
+  const [submitted, setSubmitted] = useState(isSubmissionLocked(status));
   const [dragging, setDragging] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const locked = readOnly || submitted || status === "submitted";
-  const progress = submitted || status === "submitted" ? 100 : workbuddyArtifactProgress(data);
+  const locked = readOnly || submitted || isSubmissionLocked(status);
+  const progress = submitted || isSubmissionLocked(status) ? 100 : workbuddyArtifactProgress(data);
   const uploadMutation = trpc.cases.uploadWorkbuddyArtifact.useMutation();
   const submitMutation = trpc.cases.submitWorkbuddyArtifact.useMutation();
   const utils = trpc.useUtils();
@@ -147,16 +148,16 @@ export function WorkbuddyArtifactForm({ caseId, caseType, workbuddyDownloadUrl =
       <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="workbuddy-artifact-steps-heading">
         <div className="flex flex-col gap-4 border-b bg-secondary/35 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><h2 id="workbuddy-artifact-steps-heading" className="flex items-center gap-2 text-base font-bold"><BookOpenCheck className="size-5 text-primary" />{config.shortTitle}任务流程</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">在 WorkBuddy 中完成全部操作，本系统提供图文指导、素材下载与结果接收。</p></div><Badge variant="outline" className="w-fit bg-card">完成度 {progress}%</Badge></div>
         <ol className="grid sm:grid-cols-2 lg:grid-cols-4">{workflowSteps.map((step, index) => {
-          const done = index === 0 || index === 1 && Boolean(data.resultFile) || index === 2 && Boolean(data.resultFile) || index === 3 && (submitted || status === "submitted");
+          const done = index === 0 || index === 1 && Boolean(data.resultFile) || index === 2 && Boolean(data.resultFile) || index === 3 && (submitted || isSubmissionLocked(status));
           const active = !done && (index === 0 || index === 1 && !data.resultFile || index === 2 && !data.resultFile || index === 3 && !submitted);
           return <li key={step} className="relative flex min-h-24 items-center gap-3 border-b p-4 last:border-b-0 sm:border-r sm:px-5 lg:border-b-0 lg:last:border-r-0"><span className={`flex size-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${done ? "border-primary bg-primary text-primary-foreground" : active ? "border-primary bg-secondary text-primary" : "bg-muted text-muted-foreground"}`}>{done ? <Check className="size-4" /> : index + 1}</span><p className="text-sm font-semibold">{step}</p></li>;
         })}</ol>
         <div className="h-1 bg-muted"><div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} /></div>
       </section>
 
-      <WorkbuddyArtifactGuide caseType={caseType} hasResultFile={Boolean(data.resultFile)} submitted={submitted || status === "submitted"} workbuddyDownloadUrl={workbuddyDownloadUrl} onOpenUpload={openUpload} />
+      <WorkbuddyArtifactGuide caseType={caseType} hasResultFile={Boolean(data.resultFile)} submitted={submitted || isSubmissionLocked(status)} workbuddyDownloadUrl={workbuddyDownloadUrl} onOpenUpload={openUpload} />
 
-      {(submitted || status === "submitted") && <div className="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950"><LockKeyhole className="mt-0.5 size-5 shrink-0" /><div><p className="text-sm font-bold">{config.resultNoun}已正式提交并锁定</p><p className="mt-1 text-xs leading-5">仍可下载已保存的成果，但不能替换或重复提交。</p></div></div>}
+      {(submitted || isSubmissionLocked(status)) && <div className="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950"><LockKeyhole className="mt-0.5 size-5 shrink-0" /><div><p className="text-sm font-bold">{config.resultNoun}已正式提交并锁定</p><p className="mt-1 text-xs leading-5">仍可下载已保存的成果，但不能替换或重复提交。</p></div></div>}
       {readOnly && <div className="rounded-lg border bg-secondary/45 p-4 text-xs leading-5 text-muted-foreground">管理员只读视图：可查看并下载学员上传的{config.resultNoun}，不可代替学员上传或提交。</div>}
       {error && <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" /><div><p className="font-semibold text-destructive">当前操作未完成</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{error}</p></div></div>}
 

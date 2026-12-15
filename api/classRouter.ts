@@ -81,7 +81,7 @@ export const classRouter = createRouter({
         .groupBy(trainingCases.classId, caseSubmissions.status);
       for (const row of rows) {
         const current = progressByClass.get(row.classId) ?? emptyProgress();
-        if (row.status === "submitted") current.submitted += Number(row.count);
+        if (row.status === "submitted" || row.status === "reviewed") current.submitted += Number(row.count);
         else current.drafts += Number(row.count);
         progressByClass.set(row.classId, current);
       }
@@ -99,7 +99,7 @@ export const classRouter = createRouter({
         .where(and(eq(caseSubmissions.userId, ctx.user.id), eq(trainingCases.status, "active")));
       for (const row of rows) {
         const current = progressByClass.get(row.classId) ?? emptyProgress();
-        if (row.status === "submitted") {
+        if (row.status === "submitted" || row.status === "reviewed") {
           current.submitted += 1;
         } else {
           current.drafts += 1;
@@ -210,7 +210,7 @@ export const classRouter = createRouter({
         .select({
           userId: caseSubmissions.userId,
           submissionCount: sql<number>`count(*)`,
-          submittedCount: sql<number>`sum(case when ${caseSubmissions.status} = 'submitted' then 1 else 0 end)`,
+          submittedCount: sql<number>`sum(case when ${caseSubmissions.status} in ('submitted','reviewed') then 1 else 0 end)`,
           lastActivityAt: sql<string | null>`max(${caseSubmissions.updatedAt})`,
         })
         .from(caseSubmissions)

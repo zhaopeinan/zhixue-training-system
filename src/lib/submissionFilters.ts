@@ -1,5 +1,5 @@
-export type SubmissionFilter = "all" | "submitted" | "inProgress" | "notStarted";
-export type SubmissionStatus = "submitted" | "draft" | null;
+export type SubmissionFilter = "all" | "submitted" | "reviewed" | "returned" | "inProgress" | "notStarted";
+export type SubmissionStatus = "submitted" | "reviewed" | "returned" | "draft" | null;
 
 export type SubmissionFilterItem = {
   name: string;
@@ -12,7 +12,9 @@ export type SubmissionFilterItem = {
 };
 
 export function submissionStatusLabel(status: SubmissionStatus, draftLabel = "草稿") {
-  if (status === "submitted") return "已提交";
+  if (status === "submitted") return "待复核";
+  if (status === "reviewed") return "已通过";
+  if (status === "returned") return "已退回";
   if (status === "draft") return draftLabel;
   return "未开始";
 }
@@ -22,11 +24,13 @@ export function submissionCounts<T extends SubmissionFilterItem>(items: T[]) {
     (counts, item) => {
       counts.all += 1;
       if (item.status === "submitted") counts.submitted += 1;
+      else if (item.status === "reviewed") counts.reviewed += 1;
+      else if (item.status === "returned") counts.returned += 1;
       else if (item.status === "draft") counts.inProgress += 1;
       else counts.notStarted += 1;
       return counts;
     },
-    { all: 0, submitted: 0, inProgress: 0, notStarted: 0 },
+    { all: 0, submitted: 0, reviewed: 0, returned: 0, inProgress: 0, notStarted: 0 },
   );
 }
 
@@ -41,6 +45,8 @@ export function filterSubmissions<T extends SubmissionFilterItem>(
       if (!haystack.includes(keyword)) return false;
     }
     if (options.filter === "submitted") return item.status === "submitted";
+    if (options.filter === "reviewed") return item.status === "reviewed";
+    if (options.filter === "returned") return item.status === "returned";
     if (options.filter === "inProgress") return item.status === "draft";
     if (options.filter === "notStarted") return item.status === null;
     return true;

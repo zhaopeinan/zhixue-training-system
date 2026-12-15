@@ -1,9 +1,9 @@
 import { z, ZodError } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { caseSubmissions, caseTemplates, classAccess, trainingCases, users, type TrainingCase, type User } from "@db/schema";
 import { normalizeTitleEvaluationData, titleEvaluationProgress, titleEvaluationSchema, titleEvaluationSubmissionSchema } from "@contracts/titleEvaluation";
-import { stripCaseNumber } from "@contracts/cases";
+import { isSubmissionLocked, stripCaseNumber } from "@contracts/cases";
 import {
   emptyVideoAnimationData,
   normalizeVideoAnimationData,
@@ -79,6 +79,10 @@ function requireCaseType(item: TrainingCase, caseType: TrainingCase["caseType"])
   if (item.caseType !== caseType) throw new TRPCError({ code: "BAD_REQUEST", message: "当前案例不支持此操作" });
 }
 
+// A resubmission keeps the previous comment so the student can still read the
+// feedback, but the review timestamp/author belong to the new pending review.
+const clearReview = { reviewedAt: null, reviewedBy: null };
+
 function normalizeCaseData(caseType: TrainingCase["caseType"], data: unknown) {
   if (caseType === "deep_research") return normalizeDeepResearchData(data);
   if (caseType === "ppt_generation") return normalizePptGenerationData(data);
@@ -93,7 +97,7 @@ async function getResearchRecord(caseId: number, user: User, allowSubmitted = fa
   const item = await getCaseForUser(caseId, user);
   requireCaseType(item, "deep_research");
   const [record] = await getDb().select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, user.id))).limit(1);
-  if (!allowSubmitted && record?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "调研成果已正式提交，不能再修改" });
+  if (!allowSubmitted && record && isSubmissionLocked(record.status)) throw new TRPCError({ code: "CONFLICT", message: "调研成果已正式提交，不能再修改" });
   return { item, record, data: normalizeDeepResearchData(record?.data ?? emptyDeepResearchData()) };
 }
 
@@ -103,7 +107,7 @@ async function updateResearchRecord(recordId: number, data: DeepResearchData) {
     data,
     progress: deepResearchProgress(data),
     updatedAt: now,
-  }).where(and(eq(caseSubmissions.id, recordId), eq(caseSubmissions.status, "draft")));
+  }).where(and(eq(caseSubmissions.id, recordId), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
   if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "调研成果已正式提交，不能再修改" });
   return { ok: true, data, progress: deepResearchProgress(data), savedAt: now };
 }
@@ -113,7 +117,7 @@ async function getPptRecord(caseId: number, user: User, allowSubmitted = false) 
   const item = await getCaseForUser(caseId, user);
   requireCaseType(item, "ppt_generation");
   const [record] = await getDb().select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, user.id))).limit(1);
-  if (!allowSubmitted && record?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "PPT 成果已正式提交，不能再修改" });
+  if (!allowSubmitted && record && isSubmissionLocked(record.status)) throw new TRPCError({ code: "CONFLICT", message: "PPT 成果已正式提交，不能再修改" });
   return { item, record, data: normalizePptGenerationData(record?.data ?? emptyPptGenerationData()) };
 }
 
@@ -123,7 +127,7 @@ async function updatePptRecord(recordId: number, data: PptGenerationData) {
     data,
     progress: pptGenerationProgress(data),
     updatedAt: now,
-  }).where(and(eq(caseSubmissions.id, recordId), eq(caseSubmissions.status, "draft")));
+  }).where(and(eq(caseSubmissions.id, recordId), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
   if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "PPT 成果已正式提交，不能再修改" });
   return { ok: true, data, progress: pptGenerationProgress(data), savedAt: now };
 }
@@ -133,7 +137,7 @@ async function getVideoRecord(caseId: number, user: User, allowSubmitted = false
   const item = await getCaseForUser(caseId, user);
   requireCaseType(item, "video_animation");
   const [record] = await getDb().select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, user.id))).limit(1);
-  if (!allowSubmitted && record?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "视频成果已正式提交，不能再修改" });
+  if (!allowSubmitted && record && isSubmissionLocked(record.status)) throw new TRPCError({ code: "CONFLICT", message: "视频成果已正式提交，不能再修改" });
   return { item, record, data: normalizeVideoAnimationData(record?.data ?? emptyVideoAnimationData()) };
 }
 
@@ -143,7 +147,7 @@ async function updateVideoRecord(recordId: number, data: VideoAnimationData) {
     data,
     progress: videoAnimationProgress(data),
     updatedAt: now,
-  }).where(and(eq(caseSubmissions.id, recordId), eq(caseSubmissions.status, "draft")));
+  }).where(and(eq(caseSubmissions.id, recordId), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
   if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "视频成果已正式提交，不能再修改" });
   return { ok: true, data, progress: videoAnimationProgress(data), savedAt: now };
 }
@@ -153,7 +157,7 @@ async function getMeetingMinutesRecord(caseId: number, user: User, allowSubmitte
   const item = await getCaseForUser(caseId, user);
   requireCaseType(item, "meeting_minutes");
   const [record] = await getDb().select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, user.id))).limit(1);
-  if (!allowSubmitted && record?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "会议纪要已正式提交，不能再修改" });
+  if (!allowSubmitted && record && isSubmissionLocked(record.status)) throw new TRPCError({ code: "CONFLICT", message: "会议纪要已正式提交，不能再修改" });
   return { item, record, data: normalizeMeetingMinutesData(record?.data ?? emptyMeetingMinutesData()) };
 }
 
@@ -163,7 +167,7 @@ async function updateMeetingMinutesRecord(recordId: number, data: MeetingMinutes
     data,
     progress: meetingMinutesProgress(data),
     updatedAt: now,
-  }).where(and(eq(caseSubmissions.id, recordId), eq(caseSubmissions.status, "draft")));
+  }).where(and(eq(caseSubmissions.id, recordId), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
   if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "会议纪要已正式提交，不能再修改" });
   return { ok: true, data, progress: meetingMinutesProgress(data), savedAt: now };
 }
@@ -173,13 +177,13 @@ async function getWorkbuddyArtifactRecord(caseId: number, user: User, allowSubmi
   const item = await getCaseForUser(caseId, user);
   if (!isWorkbuddyArtifactCase(item.caseType)) throw new TRPCError({ code: "BAD_REQUEST", message: "当前案例不支持此操作" });
   const [record] = await getDb().select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, user.id))).limit(1);
-  if (!allowSubmitted && record?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "成果已正式提交，不能再修改" });
+  if (!allowSubmitted && record && isSubmissionLocked(record.status)) throw new TRPCError({ code: "CONFLICT", message: "成果已正式提交，不能再修改" });
   return { item, record, data: normalizeWorkbuddyArtifactData(record?.data ?? emptyWorkbuddyArtifactData()) };
 }
 
 async function updateWorkbuddyArtifactRecord(recordId: number, data: WorkbuddyArtifactData) {
   const now = new Date();
-  const [result] = await getDb().update(caseSubmissions).set({ data, progress: workbuddyArtifactProgress(data), updatedAt: now }).where(and(eq(caseSubmissions.id, recordId), eq(caseSubmissions.status, "draft")));
+  const [result] = await getDb().update(caseSubmissions).set({ data, progress: workbuddyArtifactProgress(data), updatedAt: now }).where(and(eq(caseSubmissions.id, recordId), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
   if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "成果已正式提交，不能再修改" });
   return { ok: true, data, progress: workbuddyArtifactProgress(data), savedAt: now };
 }
@@ -220,7 +224,7 @@ export const caseRouter = createRouter({
         workbuddyDownloadUrl: item.workbuddyDownloadUrl, sortOrder: item.sortOrder, caseNumber: caseNumbers.get(item.id) ?? 0, status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt,
         submissionStatus: own?.status ?? null, progress: own?.progress ?? 0, submittedAt: own?.submittedAt ?? null,
         submissionCount: ctx.user.role === "admin" ? related.length : undefined,
-        submittedCount: ctx.user.role === "admin" ? related.filter((submission) => submission.status === "submitted").length : undefined,
+        submittedCount: ctx.user.role === "admin" ? related.filter((submission) => submission.status === "submitted" || submission.status === "reviewed").length : undefined,
       };
     });
   }),
@@ -307,11 +311,11 @@ export const caseRouter = createRouter({
     requireCaseType(item, "title_evaluation");
     const db = getDb();
     const [existing] = await db.select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, ctx.user.id))).limit(1);
-    if (existing?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "表单已正式提交，不能再修改" });
+    if (existing && isSubmissionLocked(existing.status)) throw new TRPCError({ code: "CONFLICT", message: "表单已正式提交，不能再修改" });
     const data = normalizeTitleEvaluationData(input.data);
     const progress = titleEvaluationProgress(data).percent;
     if (existing) {
-      const [result] = await db.update(caseSubmissions).set({ data, progress, updatedAt: new Date() }).where(and(eq(caseSubmissions.id, existing.id), eq(caseSubmissions.status, "draft")));
+      const [result] = await db.update(caseSubmissions).set({ data, progress, updatedAt: new Date() }).where(and(eq(caseSubmissions.id, existing.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
       if (!result.affectedRows) {
         const [current] = await db.select({ status: caseSubmissions.status }).from(caseSubmissions).where(eq(caseSubmissions.id, existing.id)).limit(1);
         if (current?.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: "表单已正式提交，不能再修改" });
@@ -329,10 +333,10 @@ export const caseRouter = createRouter({
     const data = parseSubmission(input.data);
     const db = getDb();
     const [existing] = await db.select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, ctx.user.id))).limit(1);
-    if (existing?.status === "submitted") throw new TRPCError({ code: "CONFLICT", message: "表单已正式提交，不能重复提交" });
+    if (existing && isSubmissionLocked(existing.status)) throw new TRPCError({ code: "CONFLICT", message: "表单已正式提交，不能重复提交" });
     const now = new Date();
     if (existing) {
-      const [result] = await db.update(caseSubmissions).set({ data, status: "submitted", progress: 100, submittedAt: now, updatedAt: now }).where(and(eq(caseSubmissions.id, existing.id), eq(caseSubmissions.status, "draft")));
+      const [result] = await db.update(caseSubmissions).set({ data, status: "submitted", progress: 100, submittedAt: now, ...clearReview, updatedAt: now }).where(and(eq(caseSubmissions.id, existing.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
       if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "表单已正式提交，不能重复提交" });
     } else {
       await db.insert(caseSubmissions).values({ caseId: item.id, userId: ctx.user.id, data, status: "submitted", progress: 100, submittedAt: now });
@@ -420,8 +424,9 @@ export const caseRouter = createRouter({
       progress: 100,
       status: "submitted",
       submittedAt: now,
+      ...clearReview,
       updatedAt: now,
-    }).where(and(eq(caseSubmissions.id, record.id), eq(caseSubmissions.status, "draft")));
+    }).where(and(eq(caseSubmissions.id, record.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
     if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "调研成果已正式提交，不能重复提交" });
     return { ok: true, submittedAt: now };
   }),
@@ -506,8 +511,9 @@ export const caseRouter = createRouter({
       progress: 100,
       status: "submitted",
       submittedAt: now,
+      ...clearReview,
       updatedAt: now,
-    }).where(and(eq(caseSubmissions.id, record.id), eq(caseSubmissions.status, "draft")));
+    }).where(and(eq(caseSubmissions.id, record.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
     if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "PPT 成果已正式提交，不能重复提交" });
     return { ok: true, submittedAt: now };
   }),
@@ -592,8 +598,9 @@ export const caseRouter = createRouter({
       progress: 100,
       status: "submitted",
       submittedAt: now,
+      ...clearReview,
       updatedAt: now,
-    }).where(and(eq(caseSubmissions.id, record.id), eq(caseSubmissions.status, "draft")));
+    }).where(and(eq(caseSubmissions.id, record.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
     if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "视频成果已正式提交，不能重复提交" });
     return { ok: true, submittedAt: now };
   }),
@@ -678,8 +685,9 @@ export const caseRouter = createRouter({
       progress: 100,
       status: "submitted",
       submittedAt: now,
+      ...clearReview,
       updatedAt: now,
-    }).where(and(eq(caseSubmissions.id, record.id), eq(caseSubmissions.status, "draft")));
+    }).where(and(eq(caseSubmissions.id, record.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
     if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "会议纪要已正式提交，不能重复提交" });
     return { ok: true, submittedAt: now };
   }),
@@ -743,7 +751,7 @@ export const caseRouter = createRouter({
     const valid = workbuddyArtifactSubmissionSchema.safeParse(data);
     if (!valid.success) throw new TRPCError({ code: "BAD_REQUEST", message: valid.error.issues[0]?.message ?? "请先上传成果文件" });
     const now = new Date();
-    const [result] = await getDb().update(caseSubmissions).set({ data: valid.data, progress: 100, status: "submitted", submittedAt: now, updatedAt: now }).where(and(eq(caseSubmissions.id, record.id), eq(caseSubmissions.status, "draft")));
+    const [result] = await getDb().update(caseSubmissions).set({ data: valid.data, progress: 100, status: "submitted", submittedAt: now, ...clearReview, updatedAt: now }).where(and(eq(caseSubmissions.id, record.id), or(eq(caseSubmissions.status, "draft"), eq(caseSubmissions.status, "returned"))));
     if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "成果已正式提交，不能重复提交" });
     return { ok: true, submittedAt: now };
   }),
@@ -754,6 +762,7 @@ export const caseRouter = createRouter({
       userId: users.id, name: users.name, username: users.username, phone: users.phone, userStatus: users.status,
       submissionId: caseSubmissions.id, status: caseSubmissions.status, progress: caseSubmissions.progress,
       submittedAt: caseSubmissions.submittedAt, updatedAt: caseSubmissions.updatedAt,
+      reviewComment: caseSubmissions.reviewComment, reviewedAt: caseSubmissions.reviewedAt,
     }).from(classAccess)
       .innerJoin(users, eq(classAccess.userId, users.id))
       .leftJoin(caseSubmissions, and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, users.id)))
@@ -761,6 +770,42 @@ export const caseRouter = createRouter({
       .orderBy(desc(caseSubmissions.submittedAt), asc(users.id));
     return rows;
   }),
+
+  reviewSubmission: adminQuery
+    .input(z.object({
+      submissionId: z.number().int().positive(),
+      decision: z.enum(["approved", "returned"]),
+      comment: z.string().trim().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const [row] = await db
+        .select({ submission: caseSubmissions, classId: trainingCases.classId })
+        .from(caseSubmissions)
+        .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
+        .where(eq(caseSubmissions.id, input.submissionId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "提交记录不存在" });
+      await getAccessibleClass(row.classId, "admin");
+      if (row.submission.status !== "submitted") {
+        throw new TRPCError({ code: "CONFLICT", message: "该提交当前不在待复核状态" });
+      }
+      const comment = input.comment?.trim() ?? "";
+      if (input.decision === "returned" && !comment) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "退回时请填写修改意见" });
+      }
+      const nextStatus = input.decision === "approved" ? "reviewed" : "returned";
+      const now = new Date();
+      const [result] = await db.update(caseSubmissions).set({
+        status: nextStatus,
+        reviewComment: comment || null,
+        reviewedAt: now,
+        reviewedBy: ctx.user.id,
+        updatedAt: now,
+      }).where(and(eq(caseSubmissions.id, input.submissionId), eq(caseSubmissions.status, "submitted")));
+      if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "提交记录已变化，请刷新后重试" });
+      return { ok: true, status: nextStatus, reviewedAt: now };
+    }),
 
   submissionDetail: adminQuery.input(z.object({ submissionId: z.number().int().positive() })).query(async ({ input }) => {
     const [submission] = await getDb().select({ submission: caseSubmissions, trainingCase: trainingCases, user: users }).from(caseSubmissions)
@@ -773,6 +818,7 @@ export const caseRouter = createRouter({
       caseType: submission.trainingCase.caseType,
       status: submission.submission.status, progress: submission.submission.progress, data: normalizeCaseData(submission.trainingCase.caseType, submission.submission.data),
       submittedAt: submission.submission.submittedAt, updatedAt: submission.submission.updatedAt,
+      reviewComment: submission.submission.reviewComment, reviewedAt: submission.submission.reviewedAt, reviewedBy: submission.submission.reviewedBy,
       userName: submission.user.name, username: submission.user.username,
     };
   }),

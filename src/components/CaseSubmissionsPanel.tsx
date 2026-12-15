@@ -50,7 +50,9 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
   const hasFilter = filter !== "all" || search.trim().length > 0;
   const filterOptions: Array<{ key: SubmissionFilter; label: string; count: number }> = [
     { key: "all", label: "全部", count: counts.all },
-    { key: "submitted", label: "已提交", count: counts.submitted },
+    { key: "submitted", label: "待复核", count: counts.submitted },
+    { key: "reviewed", label: "已通过", count: counts.reviewed },
+    { key: "returned", label: "已退回", count: counts.returned },
     { key: "inProgress", label: draftLabel, count: counts.inProgress },
     { key: "notStarted", label: "未开始", count: counts.notStarted },
   ];

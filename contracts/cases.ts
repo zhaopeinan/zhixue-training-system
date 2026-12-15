@@ -1,5 +1,14 @@
 const chineseDigits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 
+export const submissionStatuses = ["draft", "submitted", "reviewed", "returned"] as const;
+export type SubmissionStatus = (typeof submissionStatuses)[number];
+
+// A submitted assignment is locked while it waits for review, and stays locked
+// after approval. A returned assignment is editable again.
+export function isSubmissionLocked(status: SubmissionStatus | null | undefined) {
+  return status === "submitted" || status === "reviewed";
+}
+
 export function stripCaseNumber(title: string) {
   return title.trim().replace(/^案例[一二三四五六七八九十百\d]+[：:]\s*/, "");
 }

@@ -4,7 +4,7 @@ import {
   emptyDeepResearchData,
   normalizeDeepResearchData,
 } from "@contracts/deepResearch";
-import { formatCaseTitle, stripCaseNumber } from "@contracts/cases";
+import { formatCaseTitle, isSubmissionLocked, stripCaseNumber } from "@contracts/cases";
 
 describe("deepResearch contract", () => {
   it("drops legacy AI research fields and keeps only the uploaded result", () => {
@@ -41,5 +41,19 @@ describe("case title formatting", () => {
   it("formats Chinese ordinals", () => {
     expect(formatCaseTitle("深度调研", 3)).toBe("案例三：深度调研");
     expect(formatCaseTitle("深度调研", 12)).toBe("案例十二：深度调研");
+  });
+});
+
+describe("submission lock rules", () => {
+  it("locks submitted and reviewed submissions", () => {
+    expect(isSubmissionLocked("submitted")).toBe(true);
+    expect(isSubmissionLocked("reviewed")).toBe(true);
+  });
+
+  it("keeps drafts, returned submissions and missing records editable", () => {
+    expect(isSubmissionLocked("draft")).toBe(false);
+    expect(isSubmissionLocked("returned")).toBe(false);
+    expect(isSubmissionLocked(null)).toBe(false);
+    expect(isSubmissionLocked(undefined)).toBe(false);
   });
 });

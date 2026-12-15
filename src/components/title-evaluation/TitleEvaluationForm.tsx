@@ -17,6 +17,7 @@ import {
   emptyTeachingProject, emptyTitleEvaluationData, emptyWorkHistory, normalizeTitleEvaluationData, titleEvaluationProgress,
   titleEvaluationSubmissionSchema, type TitleEvaluationData,
 } from "@contracts/titleEvaluation";
+import { isSubmissionLocked, type SubmissionStatus } from "@contracts/cases";
 
 type CollectionKey = Exclude<keyof TitleEvaluationData, "personal" | "summary" | "declaration">;
 type FieldType = "text" | "date" | "number" | "textarea" | "select";
@@ -248,7 +249,7 @@ const personalFields: FieldSpec[] = [
 ];
 
 export function TitleEvaluationForm({ initialData, status, readOnly = false, onSave, onSubmit }: {
-  initialData?: unknown; status?: "draft" | "submitted" | null; readOnly?: boolean;
+  initialData?: unknown; status?: SubmissionStatus | null; readOnly?: boolean;
   onSave?: (data: TitleEvaluationData) => Promise<void>; onSubmit?: (data: TitleEvaluationData) => Promise<void>;
 }) {
   const [data, setData] = useState<TitleEvaluationData>(() => initialData ? normalizeTitleEvaluationData(initialData) : emptyTitleEvaluationData());
@@ -263,7 +264,7 @@ export function TitleEvaluationForm({ initialData, status, readOnly = false, onS
   const [confirmOpen, setConfirmOpen] = useState(false);
   const dataRef = useRef(data);
   const editVersionRef = useRef(0);
-  const locked = readOnly || status === "submitted";
+  const locked = readOnly || isSubmissionLocked(status);
   const progress = useMemo(() => titleEvaluationProgress(data), [data]);
   const activeIndex = Math.max(0, sections.findIndex((section) => section.id === activeSection));
 
@@ -408,7 +409,7 @@ export function TitleEvaluationForm({ initialData, status, readOnly = false, onS
             </div>
             <div className="mt-5 grid gap-4 sm:grid-cols-2"><Field spec={{ name: "applicantSignature", label: "申请人签名（输入姓名）", required: true }} path="declaration.applicantSignature" value={data.declaration.applicantSignature} readOnly={locked} error={errors["declaration.applicantSignature"]} onChange={(value) => changeData({ ...data, declaration: { ...data.declaration, applicantSignature: value } })} /><Field spec={{ name: "declarationDate", label: "承诺日期", type: "date", required: true }} path="declaration.declarationDate" value={data.declaration.declarationDate} readOnly={locked} error={errors["declaration.declarationDate"]} onChange={(value) => changeData({ ...data, declaration: { ...data.declaration, declarationDate: value } })} /></div>
             {!locked && <div className="mt-7 flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs leading-5 text-muted-foreground">当前完整度 {progress.percent}%。点击提交将重新检查全部字段。</p><Button type="submit" size="lg" disabled={submitting}><Send />{submitting ? "正在提交…" : "检查并正式提交"}</Button></div>}
-            {status === "submitted" && <div className="mt-6 flex items-center gap-2 rounded-md bg-secondary p-4 text-sm font-medium text-primary"><Check className="size-5" />该表单已正式提交，当前为只读状态。</div>}
+            {isSubmissionLocked(status) && <div className="mt-6 flex items-center gap-2 rounded-md bg-secondary p-4 text-sm font-medium text-primary"><Check className="size-5" />该表单已正式提交，当前为只读状态。</div>}
           </Section>
         );
     }

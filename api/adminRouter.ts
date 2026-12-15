@@ -1,4 +1,4 @@
-import { asc, desc, eq, gt, sql } from "drizzle-orm";
+import { asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { stripCaseNumber } from "@contracts/cases";
@@ -35,11 +35,11 @@ export const adminRouter = createRouter({
         .innerJoin(users, eq(caseSubmissions.userId, users.id))
         .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
         .innerJoin(trainingClasses, eq(trainingCases.classId, trainingClasses.id))
-        .where(eq(caseSubmissions.status, "submitted"))
+        .where(inArray(caseSubmissions.status, ["submitted", "reviewed"]))
         .orderBy(desc(caseSubmissions.submittedAt))
         .limit(8),
     ]);
-    const submittedRows = submissionRows.filter((item) => item.status === "submitted");
+    const submittedRows = submissionRows.filter((item) => item.status === "submitted" || item.status === "reviewed");
     return {
       stats: {
         classCount: classRows.length,
@@ -76,7 +76,7 @@ export const adminRouter = createRouter({
           caseCount: cases.length,
           activeCaseCount: cases.filter((entry) => entry.status === "active").length,
           submissionCount: submissions.length,
-          submittedCount: submissions.filter((entry) => entry.status === "submitted").length,
+          submittedCount: submissions.filter((entry) => entry.status === "submitted" || entry.status === "reviewed").length,
         };
       }),
       recentSubmissions,
