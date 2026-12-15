@@ -87,6 +87,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/06-student-cases.png"><img src="docs/screenshots/06-student-cases.png" width="49%" alt="学员端案例列表" /></a>
   <a href="docs/screenshots/10-admin-monitoring.png"><img src="docs/screenshots/10-admin-monitoring.png" width="49%" alt="系统监控" /></a>
 </p>
+<p align="center">
+  <a href="docs/screenshots/11-admin-submissions.png"><img src="docs/screenshots/11-admin-submissions.png" width="100%" alt="管理员学员提交筛选、搜索与 CSV 导出" /></a>
+</p>
+<p align="center"><sub>管理员 · 学员提交状态筛选、姓名/账号/手机号搜索与 CSV 导出</sub></p>
 
 </details>
 
@@ -325,8 +329,8 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 职称评聘结构化表单（自动保存/完整度/分节校验）
 - [x] 登录态过期回跳与 PDF 课件续读
 - [x] 管理端概览、监控与提交查看
+- [x] 提交列表状态筛选、搜索与 CSV 导出
 - [ ] 管理员复核闭环：通过/退回、评语与学员修改
-- [ ] 提交列表状态筛选、搜索与 CSV 导出
 - [ ] 大文件上传进度、取消与重试
 - [ ] 班级成员列表与单学员访问撤销
 - [ ] PDF 目录、缩略图与全文搜索

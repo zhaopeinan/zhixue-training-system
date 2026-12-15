@@ -128,7 +128,7 @@ export function ClassCases({ classId, isAdmin }: { classId: number; isAdmin: boo
           })}
         </div>
       )}
-      {isAdmin && reviewCase && <CaseSubmissionsPanel key={reviewCase.id} caseId={reviewCase.id} caseType={reviewCase.caseType} workbuddyDownloadUrl={reviewCase.workbuddyDownloadUrl} onClose={closeReview} />}
+      {isAdmin && reviewCase && <CaseSubmissionsPanel key={reviewCase.id} caseId={reviewCase.id} caseType={reviewCase.caseType} caseTitle={formatCaseTitle(reviewCase.title, reviewCase.caseNumber)} workbuddyDownloadUrl={reviewCase.workbuddyDownloadUrl} onClose={closeReview} />}
       {isAdmin && createOpen && <CaseCreateDialog classId={classId} open onOpenChange={setCreateOpen} />}
       {isAdmin && editingCase && <CaseCreateDialog key={editingCase.id} classId={classId} open trainingCase={editingCase} onOpenChange={(open) => { if (!open) setEditingCase(null); }} />}
     </section>

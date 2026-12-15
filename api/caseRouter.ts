@@ -751,7 +751,7 @@ export const caseRouter = createRouter({
   submissions: adminQuery.input(z.object({ caseId: z.number().int().positive() })).query(async ({ ctx, input }) => {
     const item = await getCaseForUser(input.caseId, ctx.user);
     const rows = await getDb().select({
-      userId: users.id, name: users.name, username: users.username, userStatus: users.status,
+      userId: users.id, name: users.name, username: users.username, phone: users.phone, userStatus: users.status,
       submissionId: caseSubmissions.id, status: caseSubmissions.status, progress: caseSubmissions.progress,
       submittedAt: caseSubmissions.submittedAt, updatedAt: caseSubmissions.updatedAt,
     }).from(classAccess)

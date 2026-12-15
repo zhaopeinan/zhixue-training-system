@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Eye, FileClock, Users } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Download, Eye, FileClock, Search, Users } from "lucide-react";
+import { toast } from "sonner";
 import { DeepResearchForm } from "@/components/deep-research/DeepResearchForm";
 import { MeetingMinutesForm } from "@/components/meeting-minutes/MeetingMinutesForm";
 import { WorkbuddyArtifactForm } from "@/components/workbuddy-artifact/WorkbuddyArtifactForm";
@@ -8,7 +9,9 @@ import { TitleEvaluationForm } from "@/components/title-evaluation/TitleEvaluati
 import { VideoAnimationForm } from "@/components/video-animation/VideoAnimationForm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { errorMessage, formatDate } from "@/lib/format";
+import { buildSubmissionsCsv, filterSubmissions, submissionCounts, submissionStatusLabel, type SubmissionFilter } from "@/lib/submissionFilters";
 import { trpc } from "@/providers/trpc";
 import type { DeepResearchData } from "@contracts/deepResearch";
 import type { MeetingMinutesData } from "@contracts/meetingMinutes";
@@ -20,13 +23,16 @@ import type { VideoAnimationData } from "@contracts/videoAnimation";
 
 type CaseType = "title_evaluation" | "deep_research" | "ppt_generation" | "video_animation" | "meeting_minutes" | WorkbuddyArtifactCaseType;
 
-export function CaseSubmissionsPanel({ caseId, caseType, workbuddyDownloadUrl, onClose }: {
+export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDownloadUrl, onClose }: {
   caseId: number;
   caseType: CaseType;
+  caseTitle?: string;
   workbuddyDownloadUrl: string;
   onClose: () => void;
 }) {
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<number | null>(null);
+  const [filter, setFilter] = useState<SubmissionFilter>("all");
+  const [search, setSearch] = useState("");
   const submissionsQuery = trpc.cases.submissions.useQuery({ caseId }, { retry: false });
   const detailQuery = trpc.cases.submissionDetail.useQuery({ submissionId: selectedSubmissionId ?? 0 }, { enabled: Boolean(selectedSubmissionId), retry: false });
   const isResearch = caseType === "deep_research";
@@ -37,18 +43,72 @@ export function CaseSubmissionsPanel({ caseId, caseType, workbuddyDownloadUrl, o
   const activityLabel = isArtifact ? workbuddyGuides[caseType].shortTitle : isResearch ? "调研" : isPpt ? "PPT 制作" : isVideo ? "视频制作" : isMeetingMinutes ? "纪要整理" : "填写";
   const resultLabel = isArtifact ? workbuddyGuides[caseType].resultNoun : isResearch ? "调研成果" : isPpt ? "PPT 成果" : isVideo ? "视频成果" : isMeetingMinutes ? "会议纪要" : "表单";
   const fileCase = isResearch || isPpt || isVideo || isMeetingMinutes || isArtifact;
+  const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);
+  const counts = useMemo(() => submissionCounts(submissions), [submissions]);
+  const filtered = useMemo(() => filterSubmissions(submissions, { filter, search }), [submissions, filter, search]);
+  const draftLabel = fileCase ? "进行中" : "草稿";
+  const hasFilter = filter !== "all" || search.trim().length > 0;
+  const filterOptions: Array<{ key: SubmissionFilter; label: string; count: number }> = [
+    { key: "all", label: "全部", count: counts.all },
+    { key: "submitted", label: "已提交", count: counts.submitted },
+    { key: "inProgress", label: draftLabel, count: counts.inProgress },
+    { key: "notStarted", label: "未开始", count: counts.notStarted },
+  ];
+
+  function exportCsv() {
+    if (!filtered.length) return;
+    const csv = buildSubmissionsCsv(filtered, { draftLabel });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    // The user-visible case title may contain characters Windows rejects in file names.
+    // eslint-disable-next-line no-control-regex
+    const baseName = (caseTitle || `学员${activityLabel}情况`).replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim().slice(0, 80) || "学员提交情况";
+    anchor.href = url;
+    anchor.download = `${baseName}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    toast.success(`已导出 ${filtered.length} 名学员的提交情况`);
+  }
 
   return (
     <section className="mt-8 border-t pt-7" aria-labelledby="submission-list-heading">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div><h2 id="submission-list-heading" className="flex items-center gap-2 text-lg font-bold"><Users className="size-5 text-primary" />学员{activityLabel}情况</h2><p className="mt-1 text-xs text-muted-foreground">仅统计当前已解锁本班的在册学员。点击“查看{resultLabel}”可只读检查具体内容。</p></div>
-        <div className="flex items-center gap-2">{submissionsQuery.data && <Badge variant="outline">共 {submissionsQuery.data.length} 名学员</Badge>}<Button variant="ghost" size="sm" onClick={onClose}>收起提交</Button></div>
+        <div>
+          <h2 id="submission-list-heading" className="flex items-center gap-2 text-lg font-bold"><Users className="size-5 text-primary" />学员{activityLabel}情况</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{caseTitle ? `${caseTitle} · ` : ""}仅统计当前已解锁本班的在册学员。点击“查看{resultLabel}”可只读检查具体内容。</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {submissionsQuery.data && <Badge variant="outline">共 {counts.all} 名学员{hasFilter ? ` · 显示 ${filtered.length}` : ""}</Badge>}
+          <Button variant="ghost" size="sm" onClick={onClose}>收起提交</Button>
+        </div>
       </div>
 
-      {submissionsQuery.isLoading ? <div className="mt-5 h-52 animate-pulse rounded-lg border bg-card" /> : submissionsQuery.isError ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center"><p className="text-sm font-semibold">学员进度加载失败</p><p className="mt-2 text-xs text-muted-foreground">{errorMessage(submissionsQuery.error)}</p><Button className="mt-4" variant="outline" onClick={() => submissionsQuery.refetch()}>重试</Button></div> : !submissionsQuery.data?.length ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center text-sm text-muted-foreground">当前没有已解锁本班的学员</div> : <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-5">
-        {submissionsQuery.data.map((item) => <article key={item.userId} className="flex min-w-0 flex-col gap-4 py-5 md:flex-row md:items-center">
+      {submissionsQuery.data && submissions.length > 0 && (
+        <div className="mt-5 flex flex-col gap-3 rounded-lg border bg-card p-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="筛选学员提交状态">
+            {filterOptions.map((option) => (
+              <button key={option.key} type="button" aria-pressed={filter === option.key} onClick={() => setFilter(option.key)} className={`min-h-9 rounded-full border px-3 text-sm font-medium transition-colors ${filter === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>
+                {option.label}<span className="ml-1 text-xs opacity-70">{option.count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input className="form-input pl-9" placeholder="搜索姓名、账号或手机号" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="搜索学员" />
+            </div>
+            <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download />导出 CSV</Button>
+          </div>
+        </div>
+      )}
+
+      {submissionsQuery.isLoading ? <div className="mt-5 h-52 animate-pulse rounded-lg border bg-card" /> : submissionsQuery.isError ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center"><p className="text-sm font-semibold">学员进度加载失败</p><p className="mt-2 text-xs text-muted-foreground">{errorMessage(submissionsQuery.error)}</p><Button className="mt-4" variant="outline" onClick={() => submissionsQuery.refetch()}>重试</Button></div> : !submissions.length ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center text-sm text-muted-foreground">当前没有已解锁本班的学员</div> : !filtered.length ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center"><p className="text-sm font-semibold">没有找到匹配的学员</p><p className="mt-2 text-xs text-muted-foreground">试试其他关键词，或清除筛选条件。</p><Button className="mt-4" variant="outline" onClick={() => { setFilter("all"); setSearch(""); }}>清除筛选</Button></div> : <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-5">
+        {filtered.map((item) => <article key={item.userId} className="flex min-w-0 flex-col gap-4 py-5 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{item.name}</h3><span className="text-xs text-muted-foreground">@{item.username}</span>{item.userStatus !== "active" && <Badge variant="outline">已停用</Badge>}{item.status === "submitted" ? <Badge variant="secondary">已提交</Badge> : item.status === "draft" ? <Badge variant="outline">{fileCase ? "进行中" : "草稿"}</Badge> : <Badge variant="outline">未开始</Badge>}</div>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{item.name}</h3><span className="text-xs text-muted-foreground">@{item.username}</span>{item.userStatus !== "active" && <Badge variant="outline">已停用</Badge>}<Badge variant={item.status === "submitted" ? "secondary" : "outline"}>{submissionStatusLabel(item.status, draftLabel)}</Badge></div>
             <div className="mt-3 flex items-center gap-3"><div className="h-1.5 max-w-52 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.progress ?? 0}%` }} /></div><span className="text-xs font-semibold text-primary">{item.progress ?? 0}%</span></div>
             <p className="mt-2 text-xs text-muted-foreground">{item.submittedAt ? `正式提交：${formatDate(item.submittedAt)}` : item.updatedAt ? `最近保存：${formatDate(item.updatedAt)}` : "尚无填写记录"}</p>
           </div>
