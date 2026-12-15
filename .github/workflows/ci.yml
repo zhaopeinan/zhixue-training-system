@@ -42,6 +42,21 @@ jobs:
     name: Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: zhixue
+          MYSQL_USER: zhixue
+          MYSQL_PASSWORD: zhixue_ci_password
+          MYSQL_ROOT_PASSWORD: root_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_ci_password --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,7 +68,37 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          load: true
           push: false
           tags: zhixue-training-system:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test migrations, seed and HTTP server
+        run: |
+          set -e
+          docker rm -f zhixue-smoke 2>/dev/null || true
+          docker run -d --name zhixue-smoke --network host \
+            -e APP_ID=ci \
+            -e APP_SECRET=ci-test-secret \
+            -e DATABASE_URL='mysql://zhixue:zhixue_ci_password@127.0.0.1:3306/zhixue?allowPublicKeyRetrieval=true' \
+            -e INITIAL_ADMIN_PASSWORD='CiTest-2026!' \
+            -e STORAGE_DRIVER=local \
+            -e LOCAL_STORAGE_DIR=/tmp/storage \
+            zhixue-training-system:ci
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/trpc/ping > /tmp/zhixue-ping.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != "1" ]; then
+            docker logs zhixue-smoke
+            docker rm -f zhixue-smoke
+            exit 1
+          fi
+          cat /tmp/zhixue-ping.json
+          docker logs zhixue-smoke | tail -30
+          docker rm -f zhixue-smoke

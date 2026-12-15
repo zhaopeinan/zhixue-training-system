@@ -27,6 +27,8 @@ COPY --from=build /app/tsconfig.json /app/tsconfig.app.json /app/tsconfig.node.j
 COPY --from=build /app/drizzle.config.ts ./
 COPY --from=build /app/db ./db
 COPY --from=build /app/contracts ./contracts
+# db/seed.ts imports api/queries/connection and api/lib/env at runtime.
+COPY --from=build /app/api ./api
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \

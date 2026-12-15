@@ -338,7 +338,7 @@ npm run build    # 前端 + 服务端生产构建
 npm run dev      # Vite + Hono 开发服务器
 ```
 
-CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产构建。测试不依赖 MySQL，可在干净环境中直接运行。
+CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产构建，并在真实 MySQL 服务上启动 Docker 镜像，验证迁移、默认案例 seed 和 HTTP 服务。单元测试不依赖 MySQL，可在干净环境中直接运行。
 
 前端额外包含全局 Error Boundary、路由切换滚动复位与主内容聚焦、跳过导航链接，以及支持方向键 / Home / End 的 Tab 导航。数据库连接固定 UTC 会话，避免 MySQL 默认时间与 Node Date 出现时区偏移。
 
