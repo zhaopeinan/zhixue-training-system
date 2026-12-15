@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage } from "@/lib/format";
+import { handleTabListKeyDown } from "@/lib/tabKeyboard";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/providers/trpc";
 import { setSessionToken, safeReturnPath } from "@/lib/session";
@@ -130,13 +131,14 @@ export default function AuthPage() {
               <h2 className="text-2xl font-bold">{mode === "login" ? "欢迎回来" : "创建学员账号"}</h2>
               <p className="mt-2 text-sm text-muted-foreground">{mode === "login" ? "登录后查看培训班与课程资料。" : "注册后即可登录，培训班密码由管理员另行提供。"}</p>
             </div>
-            <div className="mb-7 grid grid-cols-2 border-b" role="tablist" aria-label="登录或注册">
+            <div className="mb-7 grid grid-cols-2 border-b" role="tablist" aria-label="登录或注册" onKeyDown={handleTabListKeyDown}>
               {(["login", "register"] as Mode[]).map((item) => (
                 <button
                   key={item}
                   type="button"
                   role="tab"
                   aria-selected={mode === item}
+                  tabIndex={mode === item ? 0 : -1}
                   onClick={() => switchMode(item)}
                   className={cn("relative min-h-12 cursor-pointer text-sm font-semibold transition-colors", mode === item ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground")}
                 >{item === "login" ? "登录" : "注册"}</button>

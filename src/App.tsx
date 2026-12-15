@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { Toaster } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { RequireAdmin, RequireAuth } from "@/components/RouteGuards";
+import { ScrollToTop } from "@/components/ScrollToTop";
 
 const AuthPage = lazy(() => import("@/pages/AuthPage"));
 const ClassDetailPage = lazy(() => import("@/pages/ClassDetailPage"));
@@ -19,6 +20,7 @@ export default function App() {
   return (
     <>
       <Suspense fallback={<div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground" role="status">正在加载页面…</div>}>
+      <ScrollToTop />
       <Routes>
         <Route path="/login" element={<AuthPage />} />
         <Route element={<RequireAuth />}>

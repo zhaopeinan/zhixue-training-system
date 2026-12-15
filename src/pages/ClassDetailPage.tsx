@@ -15,6 +15,7 @@ import { PdfUploadDialog } from "@/components/PdfUploadDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage, formatDate, formatFileSize } from "@/lib/format";
 import { readPdfProgress } from "@/lib/pdfProgress";
+import { handleTabListKeyDown } from "@/lib/tabKeyboard";
 import { trpc } from "@/providers/trpc";
 
 type MaterialItem = { id: number; title: string; fileName: string; fileSize: number; createdAt: Date };
@@ -132,11 +133,11 @@ export default function ClassDetailPage() {
         </div>
       </header>
 
-      <div className="mt-7 flex border-b" role="tablist" aria-label="培训班内容">
-        <button type="button" role="tab" aria-selected={section === "materials"} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
-        <button type="button" role="tab" aria-selected={section === "drive"} onClick={() => setSection("drive")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
-        <button type="button" role="tab" aria-selected={section === "cases"} onClick={() => setSection("cases")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
-        {isAdmin && <button type="button" role="tab" aria-selected={section === "members"} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
+      <div className="mt-7 flex border-b" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
+        <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
+        <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
+        <button type="button" role="tab" aria-selected={section === "cases"} tabIndex={section === "cases" ? 0 : -1} onClick={() => setSection("cases")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
+        {isAdmin && <button type="button" role="tab" aria-selected={section === "members"} tabIndex={section === "members" ? 0 : -1} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
       </div>
 
       {section === "materials" ? (

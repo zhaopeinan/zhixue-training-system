@@ -331,6 +331,8 @@ npm run dev      # Vite + Hono 开发服务器
 
 CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产构建。测试不依赖 MySQL，可在干净环境中直接运行。
 
+前端额外包含全局 Error Boundary、路由切换滚动复位与主内容聚焦、跳过导航链接，以及支持方向键 / Home / End 的 Tab 导航。
+
 ## 路线图
 
 - [x] 培训班、PDF 课件与班级网盘

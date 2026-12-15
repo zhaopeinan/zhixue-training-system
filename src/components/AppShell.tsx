@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Activity, BookOpenText, KeyRound, Layers3, LayoutDashboard, LogOut, UsersRound } from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
@@ -26,9 +26,16 @@ const adminLinks = [
 export function AppShell() {
   const { user } = useCurrentUser();
   const navigate = useNavigate();
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const [passwordOpen, setPasswordOpen] = useState(false);
+
+  useEffect(() => {
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
   const logout = trpc.auth.logout.useMutation({
     onSuccess: () => {
       setSessionToken("");
@@ -45,6 +52,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh bg-background">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground">跳到主要内容</a>
       <div className="mx-auto flex min-h-dvh max-w-[1680px]">
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-card px-4 py-6 lg:flex">
           <NavLink to={homePath} className="mb-10 flex min-h-11 items-center gap-3 px-3" aria-label="知学培训系统首页">
@@ -75,7 +83,7 @@ export function AppShell() {
               <Button variant="ghost" size="icon" onClick={() => logout.mutate()} disabled={logout.isPending} aria-label="退出登录"><LogOut /></Button>
             </div>
           </header>
-          <main><Outlet /></main>
+          <main ref={mainRef} id="main-content" tabIndex={-1} className="outline-none"><Outlet /></main>
         </div>
       </div>
 
