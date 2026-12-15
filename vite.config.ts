@@ -51,8 +51,8 @@ export default defineConfig({
     react(),
     cleanStaleBuildOutput(),
     VitePWA({
-      registerType: "autoUpdate",
-      includeAssets: ["icons/icon-192.png", "icons/icon-512.png"],
+      registerType: "prompt",
+      includeAssets: ["icons/icon-192.png", "icons/icon-512.png", "offline.html"],
       manifest: {
         name: "知学培训系统",
         short_name: "知学",
@@ -75,7 +75,12 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.mode === "navigate",
-            handler: "NetworkOnly",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "pages",
+              networkTimeoutSeconds: 4,
+              precacheFallback: { fallbackURL: "/offline.html" },
+            },
           },
         ],
       },

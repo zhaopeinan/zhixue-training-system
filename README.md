@@ -124,6 +124,11 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/22-upload-progress.png"><img src="docs/screenshots/22-upload-progress.png" width="70%" alt="大文件上传进度与取消" /></a>
 </p>
 <p align="center"><sub>班级网盘 · 大文件上传进度、取消与失败重试</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/23-offline.png"><img src="docs/screenshots/23-offline.png" width="70%" alt="PWA 离线兜底页" /></a>
+</p>
+<p align="center"><sub>PWA · 断网时的品牌化离线兜底页</sub></p>
 <p align="center">
   <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
 </p>
@@ -141,6 +146,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 - **实作有交付**：案例不是勾选完成，而是结构化表单或真实文件成果；提交后锁定，管理员可复核。
 - **提交有反馈**：管理员可通过或退回并填写意见，学员看到意见后继续修改，直到通过。
 - **上传有反馈**：大文件上传显示百分比并可取消，失败后保留文件可直接重试。
+- **离线有兜底**：断网时显示品牌化离线页，网络恢复后重新连接；新版本就绪时可一键刷新。
 - **运营有抓手**：管理员能看到班次进度、案例提交率、最近提交和系统健康状态。
 - **部署有边界**：单进程即可运行，数据库、存储、账号都在自己的控制范围内。
 
@@ -209,7 +215,7 @@ flowchart TB
 - **单一可部署单元**：生产环境由 Hono 同时提供 API 与 `dist/public` 静态资源，不需要单独的静态站点或反向代理配置。
 - **存储可替换**：`STORAGE_DRIVER=local` 使用本地磁盘；未设置时走 AgentGW OSS。下载通过短时效签名 URL，不暴露永久对象地址。
 - **案例引擎**：12 种案例共享案例/提交/权限骨架，差异集中在 `contracts/` 的数据结构和对应表单组件，新增案例类型不需要改数据库表。
-- **PWA 有边界**：应用外壳可安装，但导航与 PDF 内容始终走网络，避免把受权限保护的课件缓存到公共 Service Worker 中。
+- **PWA 有边界**：应用外壳与离线兜底页可缓存；导航采用 NetworkFirst，只缓存页面 HTML，PDF 与授权数据仍走网络，新版本就绪时提示刷新，避免把受权限保护的课件缓存到公共 Service Worker 中。
 
 ## 快速开始
 
@@ -341,7 +347,7 @@ docker compose --env-file .env.docker up --build
 知学按「内部培训系统也会处理真实账号和学习成果」来设计安全边界：
 
 - **密码**：scrypt 加盐哈希；注册、修改密码、管理员重置统一要求至少 8 位、含大小写字母、数字和特殊字符；
-- **会话**：数据库持久化 session，支持 HttpOnly Cookie 与 Bearer token 双通道；
+- **会话**：数据库持久化 session，支持 HttpOnly Cookie 与 Bearer token 双通道；过期会话会被机会式清理；
 - **登录防护**：4 位图形验证码 + 账号/IP 双维度失败限流；
 - **生产初始化**：首次生产请求必须提供 `INITIAL_ADMIN_PASSWORD`，不再回退到默认密码；
 - **请求边界**：安全响应头、跨站 `Origin` / `Sec-Fetch-Site` 校验，以及对状态变更接口的按 IP 限流；
@@ -378,6 +384,7 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 班级成员列表、最后进入时间与单学员访问撤销
 - [x] 管理员复核闭环：通过/退回、评语与学员修改
 - [x] 大文件上传进度、取消与重试
+- [x] PWA 离线兜底与更新提示
 - [ ] 大文件 multipart 直传（替代 base64）
 - [ ] PDF 目录、缩略图与全文搜索
 - [ ] 通知、公告与截止日期提醒

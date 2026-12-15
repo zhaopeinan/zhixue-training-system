@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { sessions, users, type User } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { env } from "../lib/env";
@@ -65,6 +65,10 @@ export async function createSession(userId: number, req: Request, resHeaders: He
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await getDb().insert(sessions).values({ id: tokenHash(token), userId, expiresAt });
+  if (Math.random() < 0.05) {
+    // Opportunistic cleanup keeps expired session rows from growing forever.
+    await getDb().delete(sessions).where(lt(sessions.expiresAt, new Date())).catch(() => undefined);
+  }
   clearBrowserSessions(req, resHeaders);
   resHeaders.append("Set-Cookie", sessionCookie(token, SESSION_DAYS * 24 * 60 * 60, needsCrossSiteCookie(req)));
   return token;
