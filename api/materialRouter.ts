@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { materials } from "@db/schema";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
@@ -101,6 +101,27 @@ export const materialRouter = createRouter({
         logStorageError("materials.upload", error);
         throw new TRPCError({ code: "BAD_REQUEST", message: storageMessage(error) });
       }
+    }),
+
+  reorder: adminQuery
+    .input(z.object({
+      classId: z.number().int().positive(),
+      materialIds: z.array(z.number().int().positive()).min(1).max(200).refine((ids) => new Set(ids).size === ids.length, "课件顺序中存在重复项"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await getAccessibleClass(input.classId, ctx.user.role);
+      const db = getDb();
+      const existing = await db.select({ id: materials.id }).from(materials).where(eq(materials.classId, input.classId));
+      const existingIds = new Set(existing.map((item) => item.id));
+      if (existing.length !== input.materialIds.length || input.materialIds.some((id) => !existingIds.has(id))) {
+        throw new TRPCError({ code: "CONFLICT", message: "课件列表已变化，请刷新后重新排序" });
+      }
+      await db.transaction(async (tx) => {
+        for (const [index, materialId] of input.materialIds.entries()) {
+          await tx.update(materials).set({ sortOrder: index + 1 }).where(and(eq(materials.id, materialId), eq(materials.classId, input.classId)));
+        }
+      });
+      return { ok: true };
     }),
 
   rename: adminQuery

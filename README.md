@@ -99,6 +99,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/13-class-members.png"><img src="docs/screenshots/13-class-members.png" width="100%" alt="班级成员与访问管理" /></a>
 </p>
 <p align="center"><sub>管理员 · 班级成员、最后进入时间、案例记录与单独撤销访问</sub></p>
+<p align="center">
+  <a href="docs/screenshots/14-material-order.png"><img src="docs/screenshots/14-material-order.png" width="100%" alt="课件搜索与排序" /></a>
+</p>
+<p align="center"><sub>管理员 · 课件搜索、上移/下移排序与增删改</sub></p>
 
 </details>
 
@@ -118,7 +122,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | --- | --- | --- |
 | 培训班 | 浏览可加入班次，输入班级密码解锁 | 新建/编辑/归档班次，设置与重置访问密码 |
 | 班级成员 | — | 查看解锁学员、最后进入时间、案例记录，撤销单个学员访问 |
-| PDF 课件 | 在线阅读、缩放、翻页、页码跳转、续读、下载 | 上传、重命名、删除 |
+| PDF 课件 | 在线阅读、搜索、缩放、翻页、页码跳转、续读、下载 | 上传、重命名、删除、排序 |
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
 | 案例实训 | 12 种案例类型，结构化表单或成果文件提交 | 创建班级案例、调整顺序、归档、查看提交 |
 | 数据概览 | 查看自己的案例进度与提交状态 | 查看班次/案例/用户/提交率与最近提交 |

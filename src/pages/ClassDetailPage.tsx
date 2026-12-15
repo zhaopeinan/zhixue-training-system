@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PdfUploadDialog } from "@/components/PdfUploadDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage, formatDate, formatFileSize } from "@/lib/format";
+import { filterMaterials, moveItem } from "@/lib/materialList";
 import { readPdfProgress } from "@/lib/pdfProgress";
 import { handleTabListKeyDown } from "@/lib/tabKeyboard";
 import { trpc } from "@/providers/trpc";
@@ -36,6 +37,8 @@ export default function ClassDetailPage() {
   const [renameTitle, setRenameTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<MaterialItem | null>(null);
   const [downloadId, setDownloadId] = useState<number | null>(null);
+  const [materialSearch, setMaterialSearch] = useState("");
+  const [reordering, setReordering] = useState(false);
   const [section, setSection] = useState<"materials" | "drive" | "cases" | "members">(() => {
     const tab = searchParams.get("tab");
     return tab === "drive" || tab === "cases" || tab === "members" ? tab : "materials";
@@ -66,6 +69,15 @@ export default function ClassDetailPage() {
       await Promise.all([query.refetch(), utils.classes.list.invalidate()]);
     },
     onError: (error) => toast.error(errorMessage(error)),
+  });
+  const reorderMaterials = trpc.materials.reorder.useMutation({
+    onMutate: () => setReordering(true),
+    onSuccess: async () => {
+      toast.success("课件顺序已更新");
+      await query.refetch();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () => setReordering(false),
   });
 
   function submitUnlock(event: FormEvent) {
@@ -116,6 +128,16 @@ export default function ClassDetailPage() {
     );
   }
 
+  const visibleMaterials = filterMaterials(trainingClass.materials, materialSearch);
+  const canReorder = isAdmin && !materialSearch.trim();
+
+  function moveMaterial(index: number, direction: -1 | 1) {
+    if (reordering) return;
+    const ids = moveItem(trainingClass.materials, index, direction).map((item) => item.id);
+    if (ids.every((id, position) => id === trainingClass.materials[position]?.id)) return;
+    reorderMaterials.mutate({ classId, materialIds: ids });
+  }
+
   return (
     <div className="page-container">
       <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />全部培训班</Link>
@@ -143,9 +165,19 @@ export default function ClassDetailPage() {
       {section === "materials" ? (
       <section className="mt-7" aria-labelledby="materials-heading">
         <div className="flex items-center justify-between">
-          <div><h2 id="materials-heading" className="text-lg font-bold">培训材料</h2><p className="mt-1 text-xs text-muted-foreground">共 {trainingClass.materials.length} 份 PDF，全部归属于当前培训班</p></div>
+          <div><h2 id="materials-heading" className="text-lg font-bold">培训材料</h2><p className="mt-1 text-xs text-muted-foreground">{materialSearch.trim() ? `显示 ${visibleMaterials.length} / ${trainingClass.materials.length} 份 PDF` : `共 ${trainingClass.materials.length} 份 PDF，全部归属于当前培训班`}</p></div>
           {isAdmin && trainingClass.materials.length > 0 && <Button variant="outline" size="sm" onClick={() => setUploadOpen(true)}><Plus />添加</Button>}
         </div>
+
+        {trainingClass.materials.length > 0 && (
+          <div className="mt-5 max-w-xl">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input className="form-input pl-10" placeholder="搜索课件标题或文件名" value={materialSearch} onChange={(event) => setMaterialSearch(event.target.value)} aria-label="搜索课件" />
+            </div>
+            {isAdmin && materialSearch.trim() && <p className="mt-2 text-xs text-muted-foreground">清除搜索后可调整课件顺序。</p>}
+          </div>
+        )}
 
         {trainingClass.materials.length === 0 ? (
           <div className="mt-5 flex flex-col items-center rounded-lg border border-dashed py-20 text-center">
@@ -154,10 +186,18 @@ export default function ClassDetailPage() {
             <p className="mt-2 text-sm text-muted-foreground">{isAdmin ? "上传第一份 PDF，学员即可开始阅读。" : "请等待管理员上传材料。"}</p>
             {isAdmin && <Button className="mt-5" onClick={() => setUploadOpen(true)}><Upload />上传 PDF</Button>}
           </div>
+        ) : visibleMaterials.length === 0 ? (
+          <div className="mt-5 flex flex-col items-center rounded-lg border border-dashed py-16 text-center">
+            <Search className="size-8 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-4 font-semibold">没有找到匹配的课件</p>
+            <p className="mt-2 text-sm text-muted-foreground">试试其他标题或文件名。</p>
+            <Button className="mt-5" variant="outline" onClick={() => setMaterialSearch("")}>清除搜索</Button>
+          </div>
         ) : (
           <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-6">
-            {trainingClass.materials.map((material) => {
+            {visibleMaterials.map((material) => {
               const savedPage = readPdfProgress(user?.id, material.id);
+              const fullIndex = trainingClass.materials.findIndex((entry) => entry.id === material.id);
               return (
               <article key={material.id} className="flex flex-col gap-4 py-5 md:flex-row md:items-center">
                 <button type="button" className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}>
@@ -167,6 +207,12 @@ export default function ClassDetailPage() {
                 <div className="flex flex-wrap items-center gap-1 md:justify-end">
                   <Button variant="ghost" size="sm" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}><BookOpen />{savedPage ? "继续阅读" : "阅读"}</Button>
                   <Button variant="ghost" size="sm" onClick={() => download(material.id)} disabled={downloadId === material.id}><Download />{downloadId === material.id ? "准备中…" : "下载"}</Button>
+                  {canReorder && fullIndex >= 0 && (
+                    <div className="flex items-center" aria-label={`调整${material.title}的顺序`}>
+                      <Button variant="ghost" size="icon" aria-label={`上移${material.title}`} title="上移" disabled={fullIndex === 0 || reordering} onClick={() => moveMaterial(fullIndex, -1)}><ArrowUp /></Button>
+                      <Button variant="ghost" size="icon" aria-label={`下移${material.title}`} title="下移" disabled={fullIndex === trainingClass.materials.length - 1 || reordering} onClick={() => moveMaterial(fullIndex, 1)}><ArrowDown /></Button>
+                    </div>
+                  )}
                   {isAdmin && <Button variant="ghost" size="sm" onClick={() => { setRenameTarget(material); setRenameTitle(material.title); }}><Pencil />重命名</Button>}
                   {isAdmin && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`删除${material.title}`} onClick={() => setDeleteTarget(material)}><Trash2 /></Button>}
                 </div>
