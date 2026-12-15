@@ -1,0 +1,97 @@
+import { BarChart3, CheckCircle2, ClipboardCheck, FileText, FolderOpen, RotateCcw, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { deadlineInfo } from "@/lib/deadlines";
+import { errorMessage, formatDate, formatDateTime } from "@/lib/format";
+import { trpc } from "@/providers/trpc";
+
+export function ClassStats({ classId }: { classId: number }) {
+  const query = trpc.classes.stats.useQuery({ classId }, { retry: false, refetchInterval: 30_000 });
+
+  if (query.isLoading) return <div className="space-y-4">{[1, 2, 3].map((item) => <div key={item} className="h-36 animate-pulse rounded-xl border bg-card" />)}</div>;
+  if (query.isError || !query.data) return <div className="rounded-xl border border-dashed py-16 text-center"><p className="font-semibold">班级统计加载失败</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "暂无数据"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div>;
+
+  const { summary, cases, members } = query.data;
+  const cards = [
+    { label: "班级成员", value: summary.memberCount, note: summary.disabledMemberCount ? `含 ${summary.disabledMemberCount} 名已停用` : "已解锁本班的学员", icon: Users },
+    { label: "正式提交率", value: `${summary.completionRate}%`, note: `${summary.submittedCount} / ${summary.activeCaseCount * summary.memberCount} 个成员-案例`, icon: ClipboardCheck },
+    { label: "待复核", value: summary.pendingReviewCount, note: "已正式提交，等待复核", icon: ClipboardCheck },
+    { label: "已通过", value: summary.reviewedCount, note: "管理员复核通过", icon: CheckCircle2 },
+    { label: "已退回", value: summary.returnedCount, note: "待学员修改后重提", icon: RotateCcw },
+    { label: "班级资源", value: summary.materialCount + summary.driveFileCount, note: `${summary.materialCount} 份课件 · ${summary.driveFileCount} 个网盘文件`, icon: FileText },
+  ];
+
+  return (
+    <section aria-labelledby="class-stats-heading" className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 id="class-stats-heading" className="flex items-center gap-2 text-lg font-bold"><BarChart3 className="size-5 text-primary" />班级统计</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">按当前班级汇总成员、案例、提交与复核状态。提交率以开放案例 × 已解锁成员为分母，草稿和已退回不计入正式提交。</p>
+        </div>
+        <div className="flex flex-wrap gap-2"><Badge variant="outline">开放案例 {summary.activeCaseCount}</Badge>{summary.overdueCaseCount > 0 && <Badge variant="destructive">{summary.overdueCaseCount} 个案例已截止</Badge>}</div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map((card) => <div key={card.label} className="rounded-xl border bg-card p-4">
+          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{card.label}</span><card.icon className="size-4 text-primary" /></div>
+          <p className="mt-2 text-2xl font-bold tracking-tight">{card.value}</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{card.note}</p>
+        </div>)}
+      </div>
+
+      <div className="rounded-xl border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5"><div><h3 className="text-sm font-bold">案例完成情况</h3><p className="mt-1 text-xs text-muted-foreground">{summary.caseCount} 个案例，其中 {summary.archivedCaseCount} 个已归档（归档案例不计入总分母）。</p></div><Badge variant="outline">{summary.startedMemberCount} 名学员已开始</Badge></div>
+        {cases.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">这个班级还没有案例。</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">案例</th><th className="px-3 py-3 font-medium">截止</th><th className="px-3 py-3 font-medium">提交率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th></tr></thead>
+              <tbody className="divide-y">
+                {cases.map((item) => {
+                  const deadline = deadlineInfo(item.dueAt);
+                  return <tr key={item.id} className="align-middle">
+                    <td className="max-w-[240px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.status === "archived" ? "已归档" : "开放中"}</p></td>
+                    <td className="px-3 py-3 text-xs">{deadline ? <span className={deadline.tone === "overdue" ? "font-semibold text-destructive" : "text-muted-foreground"}>{formatDate(deadline.due)}{deadline.tone === "overdue" ? " · 已截止" : ""}</span> : <span className="text-muted-foreground">未设置</span>}</td>
+                    <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
+                    <td className="px-3 py-3 text-right font-medium">{item.submittedCount}</td>
+                    <td className="px-3 py-3 text-right">{item.pendingReviewCount}</td>
+                    <td className="px-3 py-3 text-right">{item.reviewedCount}</td>
+                    <td className="px-3 py-3 text-right">{item.returnedCount}</td>
+                    <td className="px-3 py-3 text-right">{item.draftCount}</td>
+                    <td className="px-3 py-3 text-right text-muted-foreground">{item.notStartedCount}</td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5"><div><h3 className="text-sm font-bold">学员完成情况</h3><p className="mt-1 text-xs text-muted-foreground">仅统计已输入班级密码解锁本班的学员；完成率以开放案例数为分母。</p></div><Badge variant="outline">{summary.memberCount} 名成员</Badge></div>
+        {members.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">还没有学员解锁本班。</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th><th className="px-4 py-3 font-medium">最近活动</th></tr></thead>
+              <tbody className="divide-y">
+                {members.map((item) => <tr key={item.userId} className="align-middle">
+                  <td className="max-w-[220px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.name}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">@{item.username}</p></td>
+                  <td className="px-3 py-3">{item.userStatus === "active" ? <Badge variant="secondary">正常</Badge> : <Badge variant="outline">已停用</Badge>}</td>
+                  <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
+                  <td className="px-3 py-3 text-right font-medium">{item.submittedCount}</td>
+                  <td className="px-3 py-3 text-right">{item.pendingReviewCount}</td>
+                  <td className="px-3 py-3 text-right">{item.reviewedCount}</td>
+                  <td className="px-3 py-3 text-right">{item.returnedCount}</td>
+                  <td className="px-3 py-3 text-right">{item.draftCount}</td>
+                  <td className="px-3 py-3 text-right text-muted-foreground">{item.notStartedCount}</td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground">{item.lastActivityAt ? formatDateTime(item.lastActivityAt) : "暂无案例活动"}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><FolderOpen className="size-3.5" />共 {summary.driveFolderCount} 个网盘文件夹；统计只展示当前班级数据。</p>
+    </section>
+  );
+}

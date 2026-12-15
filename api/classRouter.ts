@@ -6,6 +6,7 @@ import { normalizeDeepResearchData } from "@contracts/deepResearch";
 import { normalizePptGenerationData } from "@contracts/pptGeneration";
 import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
 import { writeAuditLog } from "./lib/audit";
+import { buildClassStats } from "./lib/classStats";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { hashPassword, verifyPassword } from "./auth/password";
@@ -191,6 +192,58 @@ export const classRouter = createRouter({
         newCaseIds: newCaseRows.map((item) => item.id),
         materials: materialRows.map(({ isNew, ...material }) => ({ ...material, isNew: Boolean(isNew) })),
       };
+    }),
+
+  stats: adminQuery
+    .input(z.object({ classId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const trainingClass = await getAccessibleClass(input.classId, "admin");
+      const db = getDb();
+      const [memberRows, caseRows, submissionRows, materialCountRow, driveFileCountRow, driveFolderCountRow] = await Promise.all([
+        db.select({
+          userId: users.id,
+          name: users.name,
+          username: users.username,
+          phone: users.phone,
+          userStatus: users.status,
+          joinedAt: classAccess.createdAt,
+          lastSeenAt: classAccess.lastSeenAt,
+        }).from(classAccess)
+          .innerJoin(users, eq(classAccess.userId, users.id))
+          .where(eq(classAccess.classId, input.classId))
+          .orderBy(desc(classAccess.lastSeenAt), desc(classAccess.createdAt), asc(users.id)),
+        db.select({
+          id: trainingCases.id,
+          title: trainingCases.title,
+          caseType: trainingCases.caseType,
+          status: trainingCases.status,
+          dueAt: trainingCases.dueAt,
+        }).from(trainingCases)
+          .where(eq(trainingCases.classId, input.classId))
+          .orderBy(asc(trainingCases.sortOrder), asc(trainingCases.id)),
+        db.select({
+          userId: caseSubmissions.userId,
+          caseId: caseSubmissions.caseId,
+          status: caseSubmissions.status,
+          updatedAt: caseSubmissions.updatedAt,
+        }).from(caseSubmissions)
+          .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
+          .where(eq(trainingCases.classId, input.classId)),
+        db.select({ count: sql<number>`count(*)` }).from(materials).where(eq(materials.classId, input.classId)),
+        db.select({ count: sql<number>`count(*)` }).from(driveFiles)
+          .innerJoin(driveFolders, eq(driveFiles.folderId, driveFolders.id))
+          .where(eq(driveFolders.classId, input.classId)),
+        db.select({ count: sql<number>`count(*)` }).from(driveFolders).where(eq(driveFolders.classId, input.classId)),
+      ]);
+      const stats = buildClassStats({
+        members: memberRows,
+        cases: caseRows,
+        submissions: submissionRows,
+        materialCount: Number(materialCountRow[0]?.count ?? 0),
+        driveFileCount: Number(driveFileCountRow[0]?.count ?? 0),
+        driveFolderCount: Number(driveFolderCountRow[0]?.count ?? 0),
+      });
+      return { class: classSummary(trainingClass), ...stats };
     }),
 
   announcements: authedQuery

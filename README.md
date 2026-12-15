@@ -145,6 +145,11 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/27-audit-log.png"><img src="docs/screenshots/27-audit-log.png" width="70%" alt="管理端审计日志" /></a>
 </p>
 <p align="center"><sub>管理端 · 复核、账号安全、访问撤销与公告操作审计</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/28-class-stats.png"><img src="docs/screenshots/28-class-stats.png" width="85%" alt="班级统计" /></a>
+</p>
+<p align="center"><sub>管理端 · 单个班级的成员、案例提交率与复核状态</sub></p>
 <p align="center">
   <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
 </p>
@@ -165,6 +170,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 - **截止有提醒**：管理员可为案例设置截止日期，学员会看到临期或已截止提示；过期后仍可补交。
 - **公告有入口**：管理员可直接在班级页发布公告，学员进入班级即可在顶部看到最新通知。
 - **操作可追溯**：复核、重置密码、停用账号、撤销访问和公告操作写入审计日志，管理员可随时回看。
+- **班级有数据**：进入单个班级即可查看成员、案例、提交率与复核状态，不再只有全局汇总。
 - **离线有兜底**：断网时显示品牌化离线页，网络恢复后重新连接；新版本就绪时可一键刷新。
 - **运营有抓手**：管理员能看到班次进度、案例提交率、最近提交和系统健康状态。
 - **部署有边界**：单进程即可运行，数据库、存储、账号都在自己的控制范围内。
@@ -180,6 +186,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
 | 案例实训 | 12 种案例类型，结构化表单或成果文件提交，查看截止日期与复核结果 | 创建/排序/归档案例，设置截止日期，复核通过/退回并填写意见 |
 | 数据概览 | 查看自己的案例进度与提交状态 | 查看班次/案例/用户/提交率与最近提交 |
+| 班级统计 | — | 按班级查看成员、案例提交率、待复核/已通过/已退回与学员完成情况 |
 | 系统监控 | — | 应用、数据库、存储、内存、磁盘健康检查 |
 | 审计日志 | — | 查看最近 100 条关键管理员操作与操作人 |
 | 账号安全 | 手机号注册/登录、图形验证码、修改密码 | 用户搜索、停用/启用、重置密码 |
@@ -409,6 +416,7 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 案例截止日期与临期/逾期提示
 - [x] 班级公告
 - [x] 管理端关键操作审计日志
+- [x] 班级维度统计（成员、案例、提交率、复核状态）
 - [ ] 大文件 multipart 直传（替代 base64）
 - [ ] PDF 目录、缩略图与全文搜索
 - [ ] 站内通知与截止日期推送

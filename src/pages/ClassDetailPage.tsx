@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClassAnnouncements } from "@/components/ClassAnnouncements";
+import { ClassStats } from "@/components/ClassStats";
 import { ClassCases } from "@/components/ClassCases";
 import { ClassDrive } from "@/components/ClassDrive";
 import { ClassMembers } from "@/components/ClassMembers";
@@ -40,9 +41,9 @@ export default function ClassDetailPage() {
   const [downloadId, setDownloadId] = useState<number | null>(null);
   const [materialSearch, setMaterialSearch] = useState("");
   const [reordering, setReordering] = useState(false);
-  const [section, setSection] = useState<"materials" | "drive" | "cases" | "members">(() => {
+  const [section, setSection] = useState<"materials" | "drive" | "cases" | "stats" | "members">(() => {
     const tab = searchParams.get("tab");
-    return tab === "drive" || tab === "cases" || tab === "members" ? tab : "materials";
+    return tab === "drive" || tab === "cases" || tab === "stats" || tab === "members" ? tab : "materials";
   });
   const isAdmin = user?.role === "admin";
 
@@ -158,10 +159,11 @@ export default function ClassDetailPage() {
 
       <ClassAnnouncements classId={classId} isAdmin={isAdmin} />
 
-      <div className="mt-7 flex border-b" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
+      <div className="mt-7 flex overflow-x-auto border-b" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
         <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
         <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
-        <button type="button" role="tab" aria-selected={section === "cases"} tabIndex={section === "cases" ? 0 : -1} onClick={() => setSection("cases")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
+        <button type="button" role="tab" aria-selected={section === "cases"} tabIndex={section === "cases" ? 0 : -1} onClick={() => setSection("cases")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
+        {isAdmin && <button type="button" role="tab" aria-selected={section === "stats"} tabIndex={section === "stats" ? 0 : -1} onClick={() => setSection("stats")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "stats" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BarChart3 className="size-4" />班级统计</button>}
         {isAdmin && <button type="button" role="tab" aria-selected={section === "members"} tabIndex={section === "members" ? 0 : -1} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
       </div>
 
@@ -230,6 +232,8 @@ export default function ClassDetailPage() {
       </section>
       ) : section === "drive" ? (
         <div className="mt-7"><ClassDrive classId={classId} isAdmin={Boolean(isAdmin)} /></div>
+      ) : section === "stats" && isAdmin ? (
+        <div className="mt-7"><ClassStats classId={classId} /></div>
       ) : section === "members" && isAdmin ? (
         <div className="mt-7"><ClassMembers classId={classId} /></div>
       ) : (
