@@ -413,7 +413,7 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [ ] PDF 目录、缩略图与全文搜索
 - [ ] 站内通知与截止日期推送
 
-路线图会随真实使用反馈调整；欢迎在 Issues 中提出场景与建议。
+路线图会随真实使用反馈调整；欢迎在 Issues 中提出场景与建议。版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 贡献
 
