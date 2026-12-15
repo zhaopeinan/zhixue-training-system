@@ -205,6 +205,7 @@ export const trainingCases = mysqlTable(
     description: text("description"),
     workbuddyDownloadUrl: varchar("workbuddyDownloadUrl", { length: 2048 }).notNull().default("https://www.workbuddy.cn/events/invite?inviteCode=8q42va432qe2461"),
     sortOrder: int("sortOrder").notNull().default(0),
+    dueAt: timestamp("dueAt"),
     status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(),
     createdBy: bigint("createdBy", { mode: "number", unsigned: true }).notNull().references(() => users.id),
     createdAt: timestamp("createdAt").defaultNow().notNull(),

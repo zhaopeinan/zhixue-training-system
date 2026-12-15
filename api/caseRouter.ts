@@ -204,6 +204,7 @@ const caseFields = {
   title: z.string().trim().transform(stripCaseNumber).pipe(z.string().min(2, "案例名称至少 2 个字").max(100)),
   description: z.string().trim().max(1000).optional(),
   workbuddyDownloadUrl: z.string().trim().url("请输入完整的下载链接").max(2048).refine((value) => ["http:", "https:"].includes(new URL(value).protocol), "下载链接仅支持 http 或 https").optional(),
+  dueAt: z.coerce.date().nullable().optional(),
 };
 
 export const caseRouter = createRouter({
@@ -221,7 +222,7 @@ export const caseRouter = createRouter({
       const own = related.find((submission) => submission.userId === ctx.user.id);
       return {
         id: item.id, classId: item.classId, caseType: item.caseType, title: item.title, description: item.description,
-        workbuddyDownloadUrl: item.workbuddyDownloadUrl, sortOrder: item.sortOrder, caseNumber: caseNumbers.get(item.id) ?? 0, status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt,
+        workbuddyDownloadUrl: item.workbuddyDownloadUrl, sortOrder: item.sortOrder, dueAt: item.dueAt, caseNumber: caseNumbers.get(item.id) ?? 0, status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt,
         submissionStatus: own?.status ?? null, progress: own?.progress ?? 0, submittedAt: own?.submittedAt ?? null,
         submissionCount: ctx.user.role === "admin" ? related.length : undefined,
         submittedCount: ctx.user.role === "admin" ? related.filter((submission) => submission.status === "submitted" || submission.status === "reviewed").length : undefined,
@@ -255,6 +256,7 @@ export const caseRouter = createRouter({
       title: item.title,
       description: item.description ?? "",
       workbuddyDownloadUrl: item.workbuddyDownloadUrl ?? templateById.get(item.templateId)?.workbuddyDownloadUrl ?? DEFAULT_WORKBUDDY_DOWNLOAD_URL,
+      dueAt: item.dueAt ?? null,
       sortOrder: firstSortOrder + index,
       createdBy: ctx.user.id,
     })));
@@ -285,7 +287,7 @@ export const caseRouter = createRouter({
     const db = getDb();
     const [duplicate] = await db.select({ id: trainingCases.id }).from(trainingCases).where(and(eq(trainingCases.classId, item.classId), eq(trainingCases.title, input.title))).limit(1);
     if (duplicate && duplicate.id !== item.id) throw new TRPCError({ code: "CONFLICT", message: "当前班级已有同名案例" });
-    await db.update(trainingCases).set({ title: input.title, description: input.description ?? "", workbuddyDownloadUrl: input.workbuddyDownloadUrl ?? item.workbuddyDownloadUrl }).where(eq(trainingCases.id, item.id));
+    await db.update(trainingCases).set({ title: input.title, description: input.description ?? "", workbuddyDownloadUrl: input.workbuddyDownloadUrl ?? item.workbuddyDownloadUrl, dueAt: input.dueAt === undefined ? item.dueAt : input.dueAt }).where(eq(trainingCases.id, item.id));
     return { ok: true };
   }),
 

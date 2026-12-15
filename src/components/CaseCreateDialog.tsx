@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { parseDateInput, toDateInputValue } from "@/lib/deadlines";
 import { errorMessage } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import { DEFAULT_WORKBUDDY_DOWNLOAD_URL } from "@contracts/deepResearch";
@@ -18,6 +19,7 @@ export type CaseForEdit = {
   title: string;
   description: string | null;
   workbuddyDownloadUrl: string;
+  dueAt: Date | string | null;
 };
 
 const typeIcons = {
@@ -65,6 +67,7 @@ function CaseDialogForm({ classId, open, onOpenChange, trainingCase, templates }
   const [title, setTitle] = useState(trainingCase?.title ?? initialTemplate?.title ?? "");
   const [description, setDescription] = useState(trainingCase?.description ?? initialTemplate?.description ?? "");
   const [workbuddyDownloadUrl, setWorkbuddyDownloadUrl] = useState(trainingCase?.workbuddyDownloadUrl ?? initialTemplate?.workbuddyDownloadUrl ?? DEFAULT_WORKBUDDY_DOWNLOAD_URL);
+  const [dueAt, setDueAt] = useState(() => toDateInputValue(trainingCase?.dueAt));
   const [error, setError] = useState("");
   const selectedTemplates = templates.filter((item) => selectedTemplateIds.includes(item.id));
   const singleTemplate = selectedTemplates.length === 1 ? selectedTemplates[0] : null;
@@ -115,6 +118,7 @@ function CaseDialogForm({ classId, open, onOpenChange, trainingCase, templates }
         title: title.trim(),
         description: description.trim(),
         workbuddyDownloadUrl: includesWorkBuddy ? workbuddyDownloadUrl.trim() : undefined,
+        dueAt: parseDateInput(dueAt),
       });
       return;
     }
@@ -126,6 +130,7 @@ function CaseDialogForm({ classId, open, onOpenChange, trainingCase, templates }
         title: singleTemplate ? title.trim() : template.title,
         description: singleTemplate ? description.trim() : template.description ?? "",
         workbuddyDownloadUrl: template.caseType !== "title_evaluation" ? workbuddyDownloadUrl.trim() : undefined,
+        dueAt: parseDateInput(dueAt),
       })),
     });
   }
@@ -135,7 +140,7 @@ function CaseDialogForm({ classId, open, onOpenChange, trainingCase, templates }
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{trainingCase ? "配置班级案例" : "批量添加班级案例"}</DialogTitle>
-          <DialogDescription>{trainingCase ? "修改当前班次的名称、说明和下载链接，不影响通用案例及其他班次。" : "选择通用案例并带入最新信息，添加后可进行班次内二次修改和排序。"}</DialogDescription>
+          <DialogDescription>{trainingCase ? "修改当前班次的名称、说明、截止日期和下载链接，不影响通用案例及其他班次。" : "选择通用案例并带入最新信息，添加后可进行班次内二次修改和排序。"}</DialogDescription>
         </DialogHeader>
 
         {!trainingCase && <>
@@ -163,6 +168,7 @@ function CaseDialogForm({ classId, open, onOpenChange, trainingCase, templates }
           {(trainingCase || singleTemplate) && <>
             <div><label htmlFor="case-title" className="field-label">班级案例名称</label><Input id="case-title" className="form-input" value={title} onChange={(event) => setTitle(event.target.value)} minLength={2} maxLength={100} required /><p className="mt-2 text-xs text-muted-foreground">无需填写序号，系统根据班次内排序自动生成。</p></div>
             <div><label htmlFor="case-description" className="field-label">班级案例说明</label><Textarea id="case-description" className="form-input min-h-28 resize-y" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} /></div>
+            <div><label htmlFor="case-due-at" className="field-label">截止日期（可选）</label><Input id="case-due-at" className="form-input" type="date" value={dueAt} onChange={(event) => setDueAt(event.target.value)} /><p className="mt-2 text-xs text-muted-foreground">截止当天 23:59 前仍可提交；过期后标记为已截止，学员仍可补交。</p></div>
           </>}
           {includesWorkBuddy && <div>
             <label htmlFor="workbuddy-download-url" className="field-label">WorkBuddy 下载链接</label>

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { ArrowLeft, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Presentation, SearchCheck, ShieldAlert } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Clock, Presentation, SearchCheck, ShieldAlert } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { DeepResearchForm } from "@/components/deep-research/DeepResearchForm";
@@ -12,10 +12,11 @@ import { TitleEvaluationForm } from "@/components/title-evaluation/TitleEvaluati
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { errorMessage } from "@/lib/format";
+import { deadlineInfo } from "@/lib/deadlines";
+import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import type { DeepResearchData } from "@contracts/deepResearch";
-import { formatCaseTitle } from "@contracts/cases";
+import { formatCaseTitle, isSubmissionLocked } from "@contracts/cases";
 import type { MeetingMinutesData } from "@contracts/meetingMinutes";
 import { isWorkbuddyArtifactCase, type WorkbuddyArtifactData } from "@contracts/workbuddyArtifacts";
 import type { PptGenerationData } from "@contracts/pptGeneration";
@@ -61,6 +62,7 @@ export default function CaseDetailPage() {
   if (isAdmin) return <Navigate to={`/classes/${classId}?tab=cases&review=${caseId}`} replace />;
 
   const ownSubmission = trainingCase.submission;
+  const deadline = deadlineInfo(trainingCase.dueAt, { locked: isSubmissionLocked(ownSubmission?.status) });
   const isResearch = trainingCase.caseType === "deep_research";
   const isPpt = trainingCase.caseType === "ppt_generation";
   const isVideo = trainingCase.caseType === "video_animation";
@@ -75,6 +77,8 @@ export default function CaseDetailPage() {
       <header className="mt-5 border-b pb-7">
         <div className="flex items-start gap-4"><span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><CaseIcon className="size-7" aria-hidden="true" /></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{isResearch ? "WorkBuddy 深度调研" : isPpt ? "WorkBuddy PPT 制作" : isVideo ? "WorkBuddy 讲解动画视频" : isMeetingMinutes ? "WorkBuddy 会议纪要" : artifactCaseType ? `WorkBuddy ${workbuddyGuides[artifactCaseType].shortTitle}` : "内置实训案例"}</Badge>{trainingCase.status === "archived" && <Badge variant="outline">已归档</Badge>}{ownSubmission?.status === "submitted" && <Badge variant="secondary"><CheckCircle2 />已正式提交</Badge>}</div><h1 className="mt-3 break-words text-2xl font-bold tracking-tight sm:text-3xl">{formatCaseTitle(trainingCase.title, trainingCase.caseNumber)}</h1><p className="mt-3 max-w-4xl whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingCase.description}</p></div></div>
       </header>
+
+      {deadline && <div className={`mt-5 flex items-start gap-3 rounded-lg border p-4 ${deadline.tone === "overdue" ? "border-red-200 bg-red-50 text-red-950" : deadline.tone === "soon" ? "border-amber-300 bg-amber-50 text-amber-950" : "border-slate-200 bg-slate-50 text-slate-900"}`}><Clock className="mt-0.5 size-5 shrink-0" aria-hidden="true" /><div><p className="text-sm font-bold">截止时间：{formatDate(deadline.due)} 23:59</p><p className="mt-1 text-xs leading-6">{deadline.tone === "done" ? "你已完成提交，截止时间仅作记录。" : deadline.tone === "overdue" ? "该案例已截止，仍可补交。建议尽快完成并正式提交。" : deadline.tone === "soon" ? "临近截止，请合理安排时间；截止当天 23:59 前仍可提交。" : "请在截止时间前完成并正式提交。"}</p></div></div>}
 
       {artifactCaseType && <div className="mt-5 flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 text-blue-950"><BookOpenCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" /><div><p className="text-sm font-bold">请在 WorkBuddy 中完成{workbuddyGuides[artifactCaseType].shortTitle}</p><p className="mt-1 text-xs leading-6">按照下方专属图文步骤和手册提示词完成操作并回传成果。{workbuddyGuides[artifactCaseType].resultDescription}</p></div></div>}
       {isMeetingMinutes ? <div className="mt-5 flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 text-blue-950"><AudioLines className="mt-0.5 size-5 shrink-0" aria-hidden="true" /><div><p className="text-sm font-bold">请在 WorkBuddy 中先转写录音，再整理结构化会议纪要</p><p className="mt-1 text-xs leading-6">下载练习录音，按照下方两段式图文步骤生成 .docx 会议纪要，再回到本页上传并正式提交。本系统只保存你回传的 Word 纪要。</p></div></div> : null}
