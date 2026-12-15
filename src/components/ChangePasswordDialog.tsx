@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
 import { setSessionToken } from "@/lib/session";
+import { PASSWORD_REQUIREMENTS, strongPasswordSchema } from "@contracts/auth";
 
 export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -25,7 +26,8 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; on
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (newPassword.length < 6) return toast.error("新密码至少 6 位");
+    const parsed = strongPasswordSchema.safeParse(newPassword);
+    if (!parsed.success) return toast.error(parsed.error.issues[0]?.message ?? PASSWORD_REQUIREMENTS);
     if (newPassword !== confirmation) return toast.error("两次输入的新密码不一致");
     mutation.mutate({ currentPassword, newPassword });
   }
@@ -44,11 +46,12 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; on
           </div>
           <div>
             <label className="field-label" htmlFor="new-password">新密码</label>
-            <Input id="new-password" className="form-input" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={6} required />
+            <Input id="new-password" className="form-input" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{PASSWORD_REQUIREMENTS}</p>
           </div>
           <div>
             <label className="field-label" htmlFor="confirm-new-password">确认新密码</label>
-            <Input id="confirm-new-password" className="form-input" type="password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} minLength={6} required />
+            <Input id="confirm-new-password" className="form-input" type="password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} minLength={8} required />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button>

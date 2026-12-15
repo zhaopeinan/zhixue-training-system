@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
 import { users } from "@db/schema";
+import { env } from "../lib/env";
 import { getDb } from "../queries/connection";
 import { hashPassword } from "./password";
 
-export const INITIAL_ADMIN = { username: "admin", password: process.env.INITIAL_ADMIN_PASSWORD || "123456" };
+const initialPassword = process.env.INITIAL_ADMIN_PASSWORD || (env.isProduction ? "" : "123456");
+export const INITIAL_ADMIN = { username: "admin", password: initialPassword };
 let initialization: Promise<void> | null = null;
 
 async function initialize() {
@@ -14,6 +16,9 @@ async function initialize() {
   if (existing) {
     await db.update(users).set({ role: "admin", status: "active" }).where(eq(users.id, existing.id));
     return;
+  }
+  if (!INITIAL_ADMIN.password) {
+    throw new Error("INITIAL_ADMIN_PASSWORD must be set before the first production request");
   }
   await db.insert(users).values({
     username: INITIAL_ADMIN.username,

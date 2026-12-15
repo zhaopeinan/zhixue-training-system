@@ -257,7 +257,7 @@ npm run dev
 | `APP_ID` | 是 | 站点标识，用于平台侧请求归因；自托管可填 `zhixue-local` |
 | `APP_SECRET` | 是 | 会话与本地存储签名密钥，请使用强随机值 |
 | `DATABASE_URL` | 是 | MySQL 连接串，例如 `mysql://user:pass@127.0.0.1:3306/zhixue` |
-| `INITIAL_ADMIN_PASSWORD` | 强烈建议 | 首次启动创建 `admin` 时使用的密码；未设置时默认 `123456`，生产环境务必覆盖 |
+| `INITIAL_ADMIN_PASSWORD` | 强烈建议（生产必需） | 首次启动创建 `admin` 时使用的密码；生产环境必须设置，开发环境未设置时回退到 `123456` |
 | `STORAGE_DRIVER` | 否 | 设为 `local` 使用本地磁盘 |
 | `LOCAL_STORAGE_DIR` | 否 | 本地存储目录，默认 `./data/storage` |
 | `PORT` | 否 | 服务端口，默认 `3000` |
@@ -292,7 +292,7 @@ docker compose --env-file .env.docker up --build
 ### 生产检查清单
 
 - [ ] `APP_SECRET` 使用独立强随机值，且不要提交到版本库
-- [ ] `INITIAL_ADMIN_PASSWORD` 已设置为强密码
+- [ ] `INITIAL_ADMIN_PASSWORD` 已设置为强密码；生产环境缺失时首次请求会拒绝初始化管理员
 - [ ] MySQL 使用独立账号，限制远程访问，并配置定期备份
 - [ ] 反向代理启用 HTTPS，限制请求体大小与上传类型
 - [ ] `LOCAL_STORAGE_DIR` 位于持久化卷上，并纳入备份
@@ -328,9 +328,11 @@ docker compose --env-file .env.docker up --build
 
 知学按「内部培训系统也会处理真实账号和学习成果」来设计安全边界：
 
-- **密码**：scrypt 加盐哈希，不保存明文；
+- **密码**：scrypt 加盐哈希；注册、修改密码、管理员重置统一要求至少 8 位、含大小写字母、数字和特殊字符；
 - **会话**：数据库持久化 session，支持 HttpOnly Cookie 与 Bearer token 双通道；
 - **登录防护**：4 位图形验证码 + 账号/IP 双维度失败限流；
+- **生产初始化**：首次生产请求必须提供 `INITIAL_ADMIN_PASSWORD`，不再回退到默认密码；
+- **请求边界**：安全响应头、跨站 `Origin` / `Sec-Fetch-Site` 校验，以及对状态变更接口的按 IP 限流；
 - **班级隔离**：班级访问密码独立于登录密码，重置班级密码会撤销该班全部访问授权；
 - **文件访问**：课件与成果通过登录态、班级权限和短时效签名 URL 校验；
 - **输入校验**：所有 tRPC 入参使用 zod 校验，文件上传检查扩展名、大小与 PDF/ZIP 魔数；

@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import type { HttpBindings } from "@hono/node-server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { env } from "./lib/env";
+import { guardMutations } from "./lib/requestGuards";
 import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
@@ -12,6 +14,24 @@ import { materialContentRoutes } from "./routes/materialContent";
 import { localStorageContentRoutes } from "./routes/localStorageContent";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
+
+app.use(
+  "*",
+  secureHeaders({
+    // The platform preview embeds the app in a cross-origin iframe.
+    xFrameOptions: false,
+    contentSecurityPolicy: undefined,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: "same-origin",
+    crossOriginOpenerPolicy: "same-origin",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    strictTransportSecurity: env.isProduction ? "max-age=15552000; includeSubDomains" : false,
+    xContentTypeOptions: "nosniff",
+    xDownloadOptions: "noopen",
+    xPermittedCrossDomainPolicies: "none",
+    xXssProtection: "0",
+  }),
+);
 
 // One middleware for both halves of request observability, because they need the
 // same scope and the same id:
@@ -58,6 +78,7 @@ app.use("*", async (c, next) => {
 // rebuild throw `TypeError: Cannot read private member #state ...`, so every
 // bodyless request (DELETE/PATCH on the app's own REST routes) 500s at dispatch.
 // /api/log keeps its own 64KB caps in lib/clientlog.ts, so it needs no middleware.
+app.use("/api/trpc/*", guardMutations);
 app.use("/api/trpc/*", bodyLimit({ maxSize: 150 * 1024 * 1024 }));
 app.use("/api/trpc/*", async (c) => {
   return fetchRequestHandler({

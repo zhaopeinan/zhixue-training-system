@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
+import { PASSWORD_REQUIREMENTS, strongPasswordSchema } from "@contracts/auth";
 
 type ManagedUser = { id: number; name: string; username: string; phone: string | null; role: "admin" | "user"; status: "active" | "disabled" };
 
@@ -47,6 +48,8 @@ export default function AdminUsersPage() {
 
   function submitReset(event: FormEvent) {
     event.preventDefault();
+    const parsed = strongPasswordSchema.safeParse(newPassword);
+    if (!parsed.success) return toast.error(parsed.error.issues[0]?.message ?? PASSWORD_REQUIREMENTS);
     if (resetTarget) reset.mutate({ userId: resetTarget.id, newPassword });
   }
 
@@ -113,7 +116,7 @@ export default function AdminUsersPage() {
         <DialogContent>
           <DialogHeader><DialogTitle>重置用户密码</DialogTitle><DialogDescription>为 {resetTarget?.name}（@{resetTarget?.username}）设置新密码，重置后该用户的所有登录状态将失效。</DialogDescription></DialogHeader>
           <form onSubmit={submitReset} className="space-y-4">
-            <div><label className="field-label" htmlFor="reset-password">新密码</label><Input id="reset-password" className="form-input" type="text" autoComplete="off" placeholder="至少 6 位" minLength={6} maxLength={72} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /></div>
+            <div><label className="field-label" htmlFor="reset-password">新密码</label><Input id="reset-password" className="form-input" type="text" autoComplete="off" placeholder="至少 8 位强密码" minLength={8} maxLength={72} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /><p className="mt-1 text-xs leading-5 text-muted-foreground">{PASSWORD_REQUIREMENTS}</p></div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setResetTarget(null)}>取消</Button><Button type="submit" disabled={reset.isPending}>{reset.isPending ? "正在重置…" : "确认重置"}</Button></DialogFooter>
           </form>
         </DialogContent>

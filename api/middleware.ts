@@ -1,5 +1,6 @@
 import { initTRPC } from "@trpc/server";
 import superjson from "superjson";
+import { ZodError } from "zod";
 import type { TrpcContext } from "./context";
 import { log } from "./lib/logger";
 
@@ -21,6 +22,11 @@ const t = initTRPC.context<TrpcContext>().create({
         error: error.message,
         stack: error.stack,
       });
+    }
+    // Zod's default message is a JSON array of issues, which is unreadable in a
+    // toast. Surface the first actionable validation message instead.
+    if (error.cause instanceof ZodError) {
+      return { ...shape, message: error.cause.issues[0]?.message ?? "请求参数不完整" };
     }
     return shape;
   },

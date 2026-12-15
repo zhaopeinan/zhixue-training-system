@@ -12,8 +12,6 @@ import { createLoginCaptcha, verifyLoginCaptcha } from "./auth/captcha";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./auth/loginSecurity";
 import { getDb } from "./queries/connection";
 
-const passwordSchema = z.string().min(6, "密码至少 6 位").max(72, "密码最多 72 位");
-
 export const authRouter = createRouter({
   me: publicQuery.query(async ({ ctx }) => {
     await ensureInitialAdmin();
@@ -83,7 +81,7 @@ export const authRouter = createRouter({
   }),
 
   changePassword: authedQuery
-    .input(z.object({ currentPassword: z.string().min(1, "请输入当前密码"), newPassword: passwordSchema }))
+    .input(z.object({ currentPassword: z.string().min(1, "请输入当前密码"), newPassword: strongPasswordSchema }))
     .mutation(async ({ ctx, input }) => {
       const [user] = await getDb().select().from(users).where(eq(users.id, ctx.user.id)).limit(1);
       if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
@@ -116,7 +114,7 @@ export const userRouter = createRouter({
     }),
 
   resetPassword: authedQuery
-    .input(z.object({ userId: z.number().int().positive(), newPassword: passwordSchema }))
+    .input(z.object({ userId: z.number().int().positive(), newPassword: strongPasswordSchema }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
       if (input.userId === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "请通过“修改密码”更新自己的密码" });
