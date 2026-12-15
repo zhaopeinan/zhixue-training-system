@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, materialProgress, trainingCases, trainingClasses, users } from "@db/schema";
+import { caseSubmissions, classAccess, classAnnouncements, driveFiles, driveFolderAccess, driveFolders, materials, materialProgress, trainingCases, trainingClasses, users } from "@db/schema";
 import { normalizeDeepResearchData } from "@contracts/deepResearch";
 import { normalizePptGenerationData } from "@contracts/pptGeneration";
 import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
+import { writeAuditLog } from "./lib/audit";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { hashPassword, verifyPassword } from "./auth/password";
@@ -192,6 +193,68 @@ export const classRouter = createRouter({
       };
     }),
 
+  announcements: authedQuery
+    .input(z.object({ classId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      await getAccessibleClass(input.classId, ctx.user.role);
+      if (!(await hasClassAccess(ctx.user.id, input.classId, ctx.user.role))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
+      }
+      const db = getDb();
+      return db
+        .select({
+          id: classAnnouncements.id,
+          content: classAnnouncements.content,
+          createdAt: classAnnouncements.createdAt,
+          authorName: users.name,
+        })
+        .from(classAnnouncements)
+        .leftJoin(users, eq(users.id, classAnnouncements.createdBy))
+        .where(eq(classAnnouncements.classId, input.classId))
+        .orderBy(desc(classAnnouncements.createdAt))
+        .limit(20);
+    }),
+
+  createAnnouncement: adminQuery
+    .input(z.object({
+      classId: z.number().int().positive(),
+      content: z.string().trim().min(1, "公告内容不能为空").max(2000, "公告最多 2000 字"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await getAccessibleClass(input.classId, ctx.user.role);
+      const [{ id }] = await getDb().insert(classAnnouncements).values({
+        classId: input.classId,
+        content: input.content,
+        createdBy: ctx.user.id,
+      }).$returningId();
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "announcement.create",
+        targetType: "announcement",
+        targetId: id,
+        detail: input.content.slice(0, 200),
+      });
+      return { id };
+    }),
+
+  deleteAnnouncement: adminQuery
+    .input(z.object({ announcementId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const [item] = await db.select().from(classAnnouncements).where(eq(classAnnouncements.id, input.announcementId)).limit(1);
+      if (!item) throw new TRPCError({ code: "NOT_FOUND", message: "公告不存在或已删除" });
+      await getAccessibleClass(item.classId, ctx.user.role);
+      await db.delete(classAnnouncements).where(eq(classAnnouncements.id, item.id));
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "announcement.delete",
+        targetType: "announcement",
+        targetId: item.id,
+        detail: item.content.slice(0, 200),
+      });
+      return { ok: true };
+    }),
+
   members: adminQuery
     .input(z.object({ classId: z.number().int().positive() }))
     .query(async ({ input }) => {
@@ -237,7 +300,7 @@ export const classRouter = createRouter({
 
   revokeAccess: adminQuery
     .input(z.object({ classId: z.number().int().positive(), userId: z.number().int().positive() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       await getAccessibleClass(input.classId, "admin");
       const db = getDb();
       const [access] = await db
@@ -252,6 +315,13 @@ export const classRouter = createRouter({
           await tx.delete(driveFolderAccess).where(and(inArray(driveFolderAccess.folderId, folders.map((folder) => folder.id)), eq(driveFolderAccess.userId, input.userId)));
         }
         await tx.delete(classAccess).where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, input.userId)));
+      });
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "class.revoke_access",
+        targetType: "class",
+        targetId: input.classId,
+        detail: `撤销用户 #${input.userId} 的班级访问`,
       });
       return { ok: true };
     }),

@@ -74,6 +74,33 @@ export const trainingClasses = mysqlTable("training_classes", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+export const classAnnouncements = mysqlTable(
+  "class_announcements",
+  {
+    id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
+    classId: bigint("classId", { mode: "number", unsigned: true }).notNull().references(() => trainingClasses.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    createdBy: bigint("createdBy", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [index("class_announcements_class_created").on(table.classId, table.createdAt)],
+);
+
+export const auditLogs = mysqlTable(
+  "audit_logs",
+  {
+    id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
+    actorId: bigint("actorId", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "set null" }),
+    action: varchar("action", { length: 64 }).notNull(),
+    targetType: varchar("targetType", { length: 32 }).notNull(),
+    targetId: bigint("targetId", { mode: "number", unsigned: true }),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("audit_logs_created").on(table.createdAt), index("audit_logs_actor_created").on(table.actorId, table.createdAt)],
+);
+
 export const classAccess = mysqlTable(
   "class_access",
   {

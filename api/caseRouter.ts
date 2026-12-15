@@ -52,6 +52,7 @@ import {
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
+import { writeAuditLog } from "./lib/audit";
 import { getDb } from "./queries/connection";
 import { storage } from "./lib/storage";
 
@@ -806,6 +807,13 @@ export const caseRouter = createRouter({
         updatedAt: now,
       }).where(and(eq(caseSubmissions.id, input.submissionId), eq(caseSubmissions.status, "submitted")));
       if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "提交记录已变化，请刷新后重试" });
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "submission.review",
+        targetType: "submission",
+        targetId: input.submissionId,
+        detail: nextStatus === "reviewed" ? "复核通过" : `退回修改：${comment.slice(0, 300)}`,
+      });
       return { ok: true, status: nextStatus, reviewedAt: now };
     }),
 

@@ -2,7 +2,7 @@ import { asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { stripCaseNumber } from "@contracts/cases";
-import { caseSubmissions, caseTemplates, driveFiles, materials, sessions, trainingCases, trainingClasses, users } from "@db/schema";
+import { auditLogs, caseSubmissions, caseTemplates, driveFiles, materials, sessions, trainingCases, trainingClasses, users } from "@db/schema";
 import fs from "node:fs";
 import os from "node:os";
 import { createRouter } from "./middleware";
@@ -12,6 +12,24 @@ import { storage } from "./lib/storage";
 import { env } from "./lib/env";
 
 export const adminRouter = createRouter({
+  auditLogs: adminQuery.query(async () => {
+    return getDb()
+      .select({
+        id: auditLogs.id,
+        action: auditLogs.action,
+        targetType: auditLogs.targetType,
+        targetId: auditLogs.targetId,
+        detail: auditLogs.detail,
+        createdAt: auditLogs.createdAt,
+        actorName: users.name,
+        actorUsername: users.username,
+      })
+      .from(auditLogs)
+      .leftJoin(users, eq(users.id, auditLogs.actorId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(100);
+  }),
+
   overview: adminQuery.query(async () => {
     const db = getDb();
     const [classRows, caseRows, userRows, submissionRows, materialRows, driveRows, activeSessionRows, recentSubmissions] = await Promise.all([

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClassAnnouncements } from "@/components/ClassAnnouncements";
 import { ClassCases } from "@/components/ClassCases";
 import { ClassDrive } from "@/components/ClassDrive";
 import { ClassMembers } from "@/components/ClassMembers";
@@ -154,6 +155,8 @@ export default function ClassDetailPage() {
           </div>
         </div>
       </header>
+
+      <ClassAnnouncements classId={classId} isAdmin={isAdmin} />
 
       <div className="mt-7 flex border-b" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
         <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>

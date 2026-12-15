@@ -36,6 +36,20 @@
       "when": 1797340423019,
       "tag": "0004_add_case_due_at",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797340683932,
+      "tag": "0005_add_class_announcements",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797340882006,
+      "tag": "0006_add_audit_logs",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import { createSession, destroySession, getSessionUser, publicUser } from "./aut
 import { ensureInitialAdmin } from "./auth/bootstrap";
 import { createLoginCaptcha, verifyLoginCaptcha } from "./auth/captcha";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./auth/loginSecurity";
+import { writeAuditLog } from "./lib/audit";
 import { getDb } from "./queries/connection";
 
 export const authRouter = createRouter({
@@ -110,6 +111,13 @@ export const userRouter = createRouter({
       if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
       await getDb().update(users).set({ status: input.status }).where(eq(users.id, input.userId));
       if (input.status === "disabled") await getDb().delete(sessions).where(eq(sessions.userId, input.userId));
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "user.set_status",
+        targetType: "user",
+        targetId: input.userId,
+        detail: input.status === "disabled" ? "停用账号并清除会话" : "启用账号",
+      });
       return { ok: true };
     }),
 
@@ -122,6 +130,13 @@ export const userRouter = createRouter({
       if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
       await getDb().update(users).set({ passwordHash: await hashPassword(input.newPassword) }).where(eq(users.id, input.userId));
       await getDb().delete(sessions).where(eq(sessions.userId, input.userId));
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "user.reset_password",
+        targetType: "user",
+        targetId: input.userId,
+        detail: "管理员重置密码并清除会话",
+      });
       return { ok: true };
     }),
 });

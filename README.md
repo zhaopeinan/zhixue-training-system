@@ -135,6 +135,16 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/25-deadline-banner.png"><img src="docs/screenshots/25-deadline-banner.png" width="49%" alt="案例详情截止时间提示" /></a>
 </p>
 <p align="center"><sub>案例截止日期 · 临期角标与详情页提醒</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/26-class-announcement.png"><img src="docs/screenshots/26-class-announcement.png" width="70%" alt="班级公告" /></a>
+</p>
+<p align="center"><sub>班级公告 · 学员进入班级即可看到管理员通知</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/27-audit-log.png"><img src="docs/screenshots/27-audit-log.png" width="70%" alt="管理端审计日志" /></a>
+</p>
+<p align="center"><sub>管理端 · 复核、账号安全、访问撤销与公告操作审计</sub></p>
 <p align="center">
   <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
 </p>
@@ -153,6 +163,8 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 - **提交有反馈**：管理员可通过或退回并填写意见，学员看到意见后继续修改，直到通过。
 - **上传有反馈**：大文件上传显示百分比并可取消，失败后保留文件可直接重试。
 - **截止有提醒**：管理员可为案例设置截止日期，学员会看到临期或已截止提示；过期后仍可补交。
+- **公告有入口**：管理员可直接在班级页发布公告，学员进入班级即可在顶部看到最新通知。
+- **操作可追溯**：复核、重置密码、停用账号、撤销访问和公告操作写入审计日志，管理员可随时回看。
 - **离线有兜底**：断网时显示品牌化离线页，网络恢复后重新连接；新版本就绪时可一键刷新。
 - **运营有抓手**：管理员能看到班次进度、案例提交率、最近提交和系统健康状态。
 - **部署有边界**：单进程即可运行，数据库、存储、账号都在自己的控制范围内。
@@ -162,12 +174,14 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | 模块 | 学员 | 管理员 |
 | --- | --- | --- |
 | 培训班 | 浏览可加入班次，输入班级密码解锁 | 新建/编辑/归档班次，设置与重置访问密码 |
+| 班级公告 | 在班级页顶部查看管理员通知 | 发布、删除班级公告 |
 | 班级成员 | — | 查看解锁学员、最后进入时间、案例记录，撤销单个学员访问 |
 | PDF 课件 | 在线阅读、搜索、缩放、页码跳转、跨设备续读/已读、下载 | 上传、重命名、删除、排序 |
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
 | 案例实训 | 12 种案例类型，结构化表单或成果文件提交，查看截止日期与复核结果 | 创建/排序/归档案例，设置截止日期，复核通过/退回并填写意见 |
 | 数据概览 | 查看自己的案例进度与提交状态 | 查看班次/案例/用户/提交率与最近提交 |
 | 系统监控 | — | 应用、数据库、存储、内存、磁盘健康检查 |
+| 审计日志 | — | 查看最近 100 条关键管理员操作与操作人 |
 | 账号安全 | 手机号注册/登录、图形验证码、修改密码 | 用户搜索、停用/启用、重置密码 |
 
 ### 12 种案例类型
@@ -361,7 +375,7 @@ docker compose --env-file .env.docker up --build
 - **班级隔离**：班级访问密码独立于登录密码，重置班级密码会撤销该班全部访问授权；
 - **文件访问**：课件与成果通过登录态、班级权限和短时效签名 URL 校验；
 - **输入校验**：所有 tRPC 入参使用 zod 校验，文件上传检查扩展名、大小与 PDF/ZIP 魔数；
-- **日志**：请求 ID 贯穿前后端，敏感字段与 URL token 在落盘前脱敏；
+- **日志**：请求 ID 贯穿前后端，敏感字段与 URL token 在落盘前脱敏；管理员复核、账号安全与班级访问等关键操作写入审计日志；
 - **前端**：不包含任何服务端密钥，存储密钥只存在于服务端环境变量。
 
 如果发现安全问题，请阅读 [SECURITY.md](SECURITY.md)，通过 GitHub Security Advisory 私下报告，不要公开提交 issue。
@@ -393,9 +407,11 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 大文件上传进度、取消与重试
 - [x] PWA 离线兜底与更新提示
 - [x] 案例截止日期与临期/逾期提示
+- [x] 班级公告
+- [x] 管理端关键操作审计日志
 - [ ] 大文件 multipart 直传（替代 base64）
 - [ ] PDF 目录、缩略图与全文搜索
-- [ ] 站内通知与班级公告
+- [ ] 站内通知与截止日期推送
 
 路线图会随真实使用反馈调整；欢迎在 Issues 中提出场景与建议。
 

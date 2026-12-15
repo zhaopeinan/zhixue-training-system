@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, BookOpenText, KeyRound, Layers3, LayoutDashboard, LogOut, UsersRound } from "lucide-react";
+import { Activity, BookOpenText, KeyRound, Layers3, LayoutDashboard, LogOut, ScrollText, UsersRound } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ const adminLinks = [
   { to: "/classes", label: "班次管理", shortLabel: "班次", icon: BookOpenText },
   { to: "/admin/cases", label: "案例管理", shortLabel: "案例", icon: Layers3 },
   { to: "/admin/users", label: "用户管理", shortLabel: "用户", icon: UsersRound },
+  { to: "/admin/audit", label: "审计日志", shortLabel: "审计", icon: ScrollText },
   { to: "/admin/monitoring", label: "系统监控", shortLabel: "监控", icon: Activity },
 ];
 
