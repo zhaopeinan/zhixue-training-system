@@ -26,11 +26,38 @@ export function errorMessage(error: unknown) {
   return error.message;
 }
 
-export async function fileToBase64(file: File) {
+export async function fileToBase64(
+  file: File,
+  options?: { onProgress?: (fraction: number) => void; signal?: AbortSignal },
+) {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("无法读取文件，请重新选择"));
+    const abort = () => {
+      reader.abort();
+      reject(new DOMException("读取已取消", "AbortError"));
+    };
+    if (options?.signal) {
+      if (options.signal.aborted) {
+        abort();
+        return;
+      }
+      options.signal.addEventListener("abort", abort, { once: true });
+    }
+    reader.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) options?.onProgress?.(event.loaded / event.total);
+    };
+    reader.onload = () => {
+      options?.signal?.removeEventListener("abort", abort);
+      resolve(String(reader.result));
+    };
+    reader.onerror = () => {
+      options?.signal?.removeEventListener("abort", abort);
+      reject(new Error("无法读取文件，请重新选择"));
+    };
+    reader.onabort = () => {
+      options?.signal?.removeEventListener("abort", abort);
+      reject(new DOMException("读取已取消", "AbortError"));
+    };
     reader.readAsDataURL(file);
   });
   return dataUrl.slice(dataUrl.indexOf(",") + 1);

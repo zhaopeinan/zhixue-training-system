@@ -1,9 +1,10 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { FileUp, LoaderCircle, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage, fileToBase64, formatFileSize } from "@/lib/format";
+import { isUploadAbort, mutateWithUploadProgress } from "@/lib/upload";
 import { trpc } from "@/providers/trpc";
 
 const MAX_SIZE = 30 * 1024 * 1024;
@@ -18,17 +19,11 @@ export function DriveUploadDialog({ folderId, folderName, open, onOpenChange }: 
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { if (open) { setFile(null); setDragging(false); } }, [open, folderId]);
 
-  const upload = trpc.drive.upload.useMutation({
-    onSuccess: async () => {
-      toast.success("文件已上传到班级网盘");
-      await Promise.all([utils.drive.files.invalidate({ folderId }), utils.drive.folders.invalidate()]);
-      onOpenChange(false);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-  const busy = reading || upload.isPending;
+  const busy = reading;
 
   function chooseFile(selected?: File) {
     if (!selected) return;
@@ -46,15 +41,40 @@ export function DriveUploadDialog({ folderId, folderName, open, onOpenChange }: 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!file) return toast.error("请选择要上传的文件");
+    const selected = file;
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setReading(true);
+    setUploadPercent(0);
     try {
-      const contentBase64 = await fileToBase64(file);
-      upload.mutate({ folderId, fileName: file.name, contentType: file.type || undefined, contentBase64 });
+      const contentBase64 = await fileToBase64(selected, {
+        signal: controller.signal,
+        onProgress: (fraction) => setUploadPercent(Math.round(fraction * 25)),
+      });
+      await mutateWithUploadProgress("drive.upload", {
+        folderId,
+        fileName: selected.name,
+        contentType: selected.type || undefined,
+        contentBase64,
+      }, {
+        signal: controller.signal,
+        onProgress: (fraction) => setUploadPercent(25 + Math.round(fraction * 75)),
+      });
+      toast.success("文件已上传到班级网盘");
+      await Promise.all([utils.drive.files.invalidate({ folderId }), utils.drive.folders.invalidate()]);
+      onOpenChange(false);
     } catch (error) {
-      toast.error(errorMessage(error));
+      if (isUploadAbort(error)) toast.info("已取消上传");
+      else toast.error(errorMessage(error));
     } finally {
+      uploadAbortRef.current = null;
       setReading(false);
+      setUploadPercent(0);
     }
+  }
+
+  function cancelUpload() {
+    uploadAbortRef.current?.abort();
   }
 
   return (
@@ -85,7 +105,10 @@ export function DriveUploadDialog({ folderId, folderName, open, onOpenChange }: 
               <Button type="button" variant="ghost" size="icon" aria-label="移除所选文件" onClick={() => setFile(null)} disabled={busy}><X /></Button>
             </div>
           )}
-          {busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在上传并进行必要的安全检查，请保持页面打开…</p>}
+          {busy && <div className="rounded-lg border bg-secondary/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="flex items-center gap-2 font-semibold"><LoaderCircle className="size-4 animate-spin" />正在上传 {uploadPercent}%</span><Button type="button" variant="outline" size="sm" onClick={cancelUpload}>取消上传</Button></div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={uploadPercent} aria-valuemin={0} aria-valuemax={100} aria-label="文件上传进度"><div className="h-full bg-primary transition-[width]" style={{ width: `${uploadPercent}%` }} /></div>
+          </div>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>取消</Button>
             <Button type="submit" disabled={!file || busy}>{busy ? "正在上传…" : "上传文件"}</Button>

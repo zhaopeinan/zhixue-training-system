@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SubmitConfirmDialog } from "@/components/SubmitConfirmDialog";
 import { SubmissionReviewBanner } from "@/components/SubmissionReviewBanner";
-import { errorMessage, formatDate } from "@/lib/format";
+import { errorMessage, fileToBase64, formatDate } from "@/lib/format";
+import { isUploadAbort, mutateWithUploadProgress } from "@/lib/upload";
 import { trpc } from "@/providers/trpc";
 import { isSubmissionLocked, type SubmissionStatus } from "@contracts/cases";
 import {
@@ -35,14 +36,6 @@ function formatFileSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function toBase64(buffer: ArrayBuffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return btoa(binary);
-}
 
 export function VideoAnimationForm({
   caseId,
@@ -71,10 +64,11 @@ export function VideoAnimationForm({
   const [dragging, setDragging] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const locked = readOnly || submitted || isSubmissionLocked(status);
   const progress = submitted || isSubmissionLocked(status) ? 100 : videoAnimationProgress(data);
   const displayStatus = status === "reviewed" || status === "returned" ? status : submitted ? "submitted" : status;
-  const uploadMutation = trpc.cases.uploadVideoResult.useMutation();
   const submitMutation = trpc.cases.submitVideo.useMutation();
   const utils = trpc.useUtils();
 
@@ -102,23 +96,47 @@ export function VideoAnimationForm({
       setError("请先选择 WorkBuddy 生成的 .mp4 成果文件。");
       return;
     }
+    const file = selectedFile;
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setRunning("upload");
+    setUploadPercent(0);
     setError("");
     try {
-      const contentBase64 = toBase64(await selectedFile.arrayBuffer());
-      const result = await uploadMutation.mutateAsync({ caseId, fileName: selectedFile.name, contentBase64 });
+      const contentBase64 = await fileToBase64(file, {
+        signal: controller.signal,
+        onProgress: (fraction) => setUploadPercent(Math.round(fraction * 25)),
+      });
+      const result = await mutateWithUploadProgress<{ data: VideoAnimationData }>(
+        "cases.uploadVideoResult",
+        { caseId, fileName: file.name, contentBase64 },
+        {
+          signal: controller.signal,
+          onProgress: (fraction) => setUploadPercent(25 + Math.round(fraction * 75)),
+        },
+      );
       setData(result.data);
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       toast.success("视频成果已上传", { description: "文件已保存，可下载复核或正式提交。" });
       await onChanged?.();
     } catch (cause) {
-      const message = errorMessage(cause);
-      setError(message);
-      toast.error("文件上传失败", { description: message });
+      if (isUploadAbort(cause)) {
+        toast.info("已取消上传");
+      } else {
+        const message = errorMessage(cause);
+        setError(message);
+        toast.error("文件上传失败", { description: message });
+      }
     } finally {
+      uploadAbortRef.current = null;
       setRunning(null);
+      setUploadPercent(0);
     }
+  }
+
+  function cancelUpload() {
+    uploadAbortRef.current?.abort();
   }
 
   async function downloadResult() {
@@ -218,6 +236,10 @@ export function VideoAnimationForm({
           {selectedFile && <div className="mt-4 flex flex-col gap-3 rounded-lg border bg-secondary/25 p-4 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{selectedFile.name}</p><p className="mt-1 text-xs text-muted-foreground">{formatFileSize(selectedFile.size)}</p></div>
             <Button type="button" disabled={Boolean(running)} onClick={() => void uploadResult()}>{running === "upload" ? <LoaderCircle className="animate-spin" /> : data.resultFile ? <RefreshCw /> : <Upload />}{running === "upload" ? "正在上传…" : data.resultFile ? "替换为当前文件" : "上传并保存视频"}</Button>
+          </div>}
+          {running === "upload" && <div className="mt-4 rounded-lg border bg-secondary/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-semibold">正在上传视频 {uploadPercent}%</span><Button type="button" variant="outline" size="sm" onClick={cancelUpload}>取消上传</Button></div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={uploadPercent} aria-valuemin={0} aria-valuemax={100} aria-label="视频上传进度"><div className="h-full bg-primary transition-[width]" style={{ width: `${uploadPercent}%` }} /></div>
           </div>}
         </>}
 

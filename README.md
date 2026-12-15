@@ -119,6 +119,11 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/21-material-completed.png"><img src="docs/screenshots/21-material-completed.png" width="49%" alt="课件已读完状态" /></a>
 </p>
 <p align="center"><sub>学员端 · 跨设备续读与已读完状态</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/22-upload-progress.png"><img src="docs/screenshots/22-upload-progress.png" width="70%" alt="大文件上传进度与取消" /></a>
+</p>
+<p align="center"><sub>班级网盘 · 大文件上传进度、取消与失败重试</sub></p>
 <p align="center">
   <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
 </p>
@@ -135,6 +140,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 - **新内容有提示**：管理员新增课件或案例后，学员下次进入班级会看到“新”角标，不用重新翻找。
 - **实作有交付**：案例不是勾选完成，而是结构化表单或真实文件成果；提交后锁定，管理员可复核。
 - **提交有反馈**：管理员可通过或退回并填写意见，学员看到意见后继续修改，直到通过。
+- **上传有反馈**：大文件上传显示百分比并可取消，失败后保留文件可直接重试。
 - **运营有抓手**：管理员能看到班次进度、案例提交率、最近提交和系统健康状态。
 - **部署有边界**：单进程即可运行，数据库、存储、账号都在自己的控制范围内。
 
@@ -371,7 +377,8 @@ CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产�
 - [x] 提交列表状态筛选、搜索与 CSV 导出
 - [x] 班级成员列表、最后进入时间与单学员访问撤销
 - [x] 管理员复核闭环：通过/退回、评语与学员修改
-- [ ] 大文件上传进度、取消与重试
+- [x] 大文件上传进度、取消与重试
+- [ ] 大文件 multipart 直传（替代 base64）
 - [ ] PDF 目录、缩略图与全文搜索
 - [ ] 通知、公告与截止日期提醒
 
