@@ -103,6 +103,10 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/14-material-order.png"><img src="docs/screenshots/14-material-order.png" width="100%" alt="课件搜索与排序" /></a>
 </p>
 <p align="center"><sub>管理员 · 课件搜索、上移/下移排序与增删改</sub></p>
+<p align="center">
+  <a href="docs/screenshots/15-new-content.png"><img src="docs/screenshots/15-new-content.png" width="100%" alt="学员端新内容角标" /></a>
+</p>
+<p align="center"><sub>学员端 · 管理员新增课件后的“新”角标</sub></p>
 
 </details>
 
@@ -112,6 +116,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 
 - **内容有归属**：课件、网盘文件、案例都绑定培训班，不存在散落在聊天群里的资料。
 - **学习有路径**：学员从班级密码进入，先读课件，再完成案例，最后正式提交，状态清晰可追踪。
+- **新内容有提示**：管理员新增课件或案例后，学员下次进入班级会看到“新”角标，不用重新翻找。
 - **实作有交付**：案例不是勾选完成，而是结构化表单或真实文件成果；提交后锁定，管理员可复核。
 - **运营有抓手**：管理员能看到班次进度、案例提交率、最近提交和系统健康状态。
 - **部署有边界**：单进程即可运行，数据库、存储、账号都在自己的控制范围内。
@@ -335,7 +340,7 @@ npm run dev      # Vite + Hono 开发服务器
 
 CI 在每次 push / pull request 时执行类型检查、Lint、测试与生产构建。测试不依赖 MySQL，可在干净环境中直接运行。
 
-前端额外包含全局 Error Boundary、路由切换滚动复位与主内容聚焦、跳过导航链接，以及支持方向键 / Home / End 的 Tab 导航。
+前端额外包含全局 Error Boundary、路由切换滚动复位与主内容聚焦、跳过导航链接，以及支持方向键 / Home / End 的 Tab 导航。数据库连接固定 UTC 会话，避免 MySQL 默认时间与 Node Date 出现时区偏移。
 
 ## 路线图
 

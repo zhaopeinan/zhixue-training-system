@@ -25,7 +25,7 @@ const caseMeta = {
   custom_skill_expert: { icon: BookOpenCheck, started: "开始", manage: "管理项目提交", start: "开始项目", draft: "已上传项目，可继续提交", continue: "继续上传", submitted: "查看已提交项目" },
 };
 
-export function ClassCases({ classId, isAdmin }: { classId: number; isAdmin: boolean }) {
+export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: number; isAdmin: boolean; newCaseIds?: number[] }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [reviewCaseId, setReviewCaseId] = useState<number | null>(() => Number(searchParams.get("review")) || null);
@@ -105,7 +105,7 @@ export function ClassCases({ classId, isAdmin }: { classId: number; isAdmin: boo
             <article key={item.id} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 sm:p-6">
               <div className="flex items-start gap-4">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><CaseIcon className="size-6" aria-hidden="true" /></span>
-                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="break-words text-base font-bold">{formatCaseTitle(item.title, item.caseNumber)}</h3>{item.status === "archived" ? <Badge variant="outline">已归档</Badge> : item.submissionStatus === "submitted" ? <Badge variant="secondary"><CheckCircle2 />已提交</Badge> : item.submissionStatus === "draft" ? <Badge variant="outline">草稿</Badge> : null}</div><p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{item.description || "暂无案例说明"}</p></div>
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="break-words text-base font-bold">{formatCaseTitle(item.title, item.caseNumber)}</h3>{newCaseIds.includes(item.id) && <Badge variant="secondary">新</Badge>}{item.status === "archived" ? <Badge variant="outline">已归档</Badge> : item.submissionStatus === "submitted" ? <Badge variant="secondary"><CheckCircle2 />已提交</Badge> : item.submissionStatus === "draft" ? <Badge variant="outline">草稿</Badge> : null}</div><p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{item.description || "暂无案例说明"}</p></div>
               </div>
 
               {isAdmin ? (

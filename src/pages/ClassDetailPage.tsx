@@ -198,11 +198,12 @@ export default function ClassDetailPage() {
             {visibleMaterials.map((material) => {
               const savedPage = readPdfProgress(user?.id, material.id);
               const fullIndex = trainingClass.materials.findIndex((entry) => entry.id === material.id);
+              const isNew = material.isNew;
               return (
               <article key={material.id} className="flex flex-col gap-4 py-5 md:flex-row md:items-center">
                 <button type="button" className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}>
                   <FileText className="size-6 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="min-w-0"><span className="block truncate font-semibold hover:text-primary">{material.title}</span><span className="mt-1 block text-xs text-muted-foreground">{formatFileSize(material.fileSize)} · {formatDate(material.createdAt)}{savedPage ? ` · 上次读到第 ${savedPage} 页` : ""}</span></span>
+                  <span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><span className="block truncate font-semibold hover:text-primary">{material.title}</span>{isNew && <Badge variant="secondary">新</Badge>}</span><span className="mt-1 block text-xs text-muted-foreground">{formatFileSize(material.fileSize)} · {formatDate(material.createdAt)}{savedPage ? ` · 上次读到第 ${savedPage} 页` : ""}</span></span>
                 </button>
                 <div className="flex flex-wrap items-center gap-1 md:justify-end">
                   <Button variant="ghost" size="sm" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}><BookOpen />{savedPage ? "继续阅读" : "阅读"}</Button>
@@ -227,7 +228,7 @@ export default function ClassDetailPage() {
       ) : section === "members" && isAdmin ? (
         <div className="mt-7"><ClassMembers classId={classId} /></div>
       ) : (
-        <div className="mt-7"><ClassCases classId={classId} isAdmin={Boolean(isAdmin)} /></div>
+        <div className="mt-7"><ClassCases classId={classId} isAdmin={Boolean(isAdmin)} newCaseIds={trainingClass.newCaseIds} /></div>
       )}
 
       <PdfUploadDialog classId={classId} open={uploadOpen} onOpenChange={setUploadOpen} />

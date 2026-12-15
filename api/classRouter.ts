@@ -8,6 +8,7 @@ import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { hashPassword, verifyPassword } from "./auth/password";
+import { toUtcDate } from "./lib/dates";
 import { getDb } from "./queries/connection";
 import { storage } from "./lib/storage";
 
@@ -134,14 +135,18 @@ export const classRouter = createRouter({
     .input(z.object({ classId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const row = await getAccessibleClass(input.classId, ctx.user.role);
-      const unlocked = await hasClassAccess(ctx.user.id, input.classId, ctx.user.role);
-      if (!unlocked) return { ...classSummary(row), unlocked: false, materials: [] };
+      const db = getDb();
+      let access: { createdAt: Date; lastSeenAt: Date | null } | undefined;
       if (ctx.user.role !== "admin") {
-        // `createdAt` is the first join; `lastSeenAt` tracks every subsequent
-        // visit so administrators can see who actually opened the class.
-        await getDb().update(classAccess).set({ lastSeenAt: new Date() }).where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, ctx.user.id)));
+        [access] = await db
+          .select({ createdAt: classAccess.createdAt, lastSeenAt: classAccess.lastSeenAt })
+          .from(classAccess)
+          .where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, ctx.user.id)))
+          .limit(1);
       }
-      const rows = await getDb()
+      const unlocked = ctx.user.role === "admin" || Boolean(access);
+      if (!unlocked) return { ...classSummary(row), unlocked: false, newCaseIds: [], materials: [] };
+      const materialRows = await db
         .select({
           id: materials.id,
           classId: materials.classId,
@@ -151,11 +156,35 @@ export const classRouter = createRouter({
           sortOrder: materials.sortOrder,
           createdAt: materials.createdAt,
           updatedAt: materials.updatedAt,
+          // Compare inside MySQL, where both values are TIMESTAMP columns. This
+          // avoids mixing a JS date's timezone with the session timezone.
+          isNew: sql<number>`(${classAccess.lastSeenAt} is not null and ${materials.createdAt} > ${classAccess.lastSeenAt})`,
         })
         .from(materials)
+        .leftJoin(classAccess, and(eq(classAccess.classId, materials.classId), eq(classAccess.userId, ctx.user.id)))
         .where(eq(materials.classId, input.classId))
         .orderBy(asc(materials.sortOrder), desc(materials.createdAt));
-      return { ...classSummary(row), unlocked: true, materials: rows };
+      const newCaseRows: Array<{ id: number }> = ctx.user.role === "admin"
+        ? []
+        : await db
+            .select({ id: trainingCases.id })
+            .from(trainingCases)
+            .innerJoin(classAccess, and(eq(classAccess.classId, trainingCases.classId), eq(classAccess.userId, ctx.user.id)))
+            .where(and(
+              eq(trainingCases.classId, input.classId),
+              eq(trainingCases.status, "active"),
+              sql`${classAccess.lastSeenAt} is not null`,
+              sql`${trainingCases.createdAt} > ${classAccess.lastSeenAt}`,
+            ));
+      if (ctx.user.role !== "admin") {
+        await db.update(classAccess).set({ lastSeenAt: new Date() }).where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, ctx.user.id)));
+      }
+      return {
+        ...classSummary(row),
+        unlocked: true,
+        newCaseIds: newCaseRows.map((item) => item.id),
+        materials: materialRows.map(({ isNew, ...material }) => ({ ...material, isNew: Boolean(isNew) })),
+      };
     }),
 
   members: adminQuery
@@ -182,7 +211,7 @@ export const classRouter = createRouter({
           userId: caseSubmissions.userId,
           submissionCount: sql<number>`count(*)`,
           submittedCount: sql<number>`sum(case when ${caseSubmissions.status} = 'submitted' then 1 else 0 end)`,
-          lastActivityAt: sql<Date | null>`max(${caseSubmissions.updatedAt})`,
+          lastActivityAt: sql<string | null>`max(${caseSubmissions.updatedAt})`,
         })
         .from(caseSubmissions)
         .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
@@ -196,7 +225,7 @@ export const classRouter = createRouter({
           lastSeenAt: row.lastSeenAt ?? row.joinedAt,
           submissionCount: Number(stats?.submissionCount ?? 0),
           submittedCount: Number(stats?.submittedCount ?? 0),
-          lastActivityAt: stats?.lastActivityAt ?? null,
+          lastActivityAt: toUtcDate(stats?.lastActivityAt),
         };
       });
     }),
