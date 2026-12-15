@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, trainingCases, trainingClasses, users } from "@db/schema";
+import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, materialProgress, trainingCases, trainingClasses, users } from "@db/schema";
 import { normalizeDeepResearchData } from "@contracts/deepResearch";
 import { normalizePptGenerationData } from "@contracts/pptGeneration";
 import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
@@ -159,9 +159,14 @@ export const classRouter = createRouter({
           // Compare inside MySQL, where both values are TIMESTAMP columns. This
           // avoids mixing a JS date's timezone with the session timezone.
           isNew: sql<number>`(${classAccess.lastSeenAt} is not null and ${materials.createdAt} > ${classAccess.lastSeenAt})`,
+          progressPage: materialProgress.page,
+          progressTotalPages: materialProgress.totalPages,
+          progressCompletedAt: materialProgress.completedAt,
+          progressLastReadAt: materialProgress.updatedAt,
         })
         .from(materials)
         .leftJoin(classAccess, and(eq(classAccess.classId, materials.classId), eq(classAccess.userId, ctx.user.id)))
+        .leftJoin(materialProgress, and(eq(materialProgress.materialId, materials.id), eq(materialProgress.userId, ctx.user.id)))
         .where(eq(materials.classId, input.classId))
         .orderBy(asc(materials.sortOrder), desc(materials.createdAt));
       const newCaseRows: Array<{ id: number }> = ctx.user.role === "admin"

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -196,17 +196,19 @@ export default function ClassDetailPage() {
         ) : (
           <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-6">
             {visibleMaterials.map((material) => {
-              const savedPage = readPdfProgress(user?.id, material.id);
+              const serverPage = material.progressPage ?? null;
+              const savedPage = serverPage !== null ? (serverPage > 1 ? serverPage : null) : readPdfProgress(user?.id, material.id);
+              const completed = Boolean(material.progressCompletedAt);
               const fullIndex = trainingClass.materials.findIndex((entry) => entry.id === material.id);
               const isNew = material.isNew;
               return (
               <article key={material.id} className="flex flex-col gap-4 py-5 md:flex-row md:items-center">
                 <button type="button" className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}>
                   <FileText className="size-6 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><span className="block truncate font-semibold hover:text-primary">{material.title}</span>{isNew && <Badge variant="secondary">新</Badge>}</span><span className="mt-1 block text-xs text-muted-foreground">{formatFileSize(material.fileSize)} · {formatDate(material.createdAt)}{savedPage ? ` · 上次读到第 ${savedPage} 页` : ""}</span></span>
+                  <span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><span className="block truncate font-semibold hover:text-primary">{material.title}</span>{isNew && <Badge variant="secondary">新</Badge>}{completed && <Badge variant="secondary"><CheckCircle2 />已读完</Badge>}</span><span className="mt-1 block text-xs text-muted-foreground">{formatFileSize(material.fileSize)} · {formatDate(material.createdAt)}{completed ? " · 已读完" : savedPage ? ` · 上次读到第 ${savedPage} 页` : ""}</span></span>
                 </button>
                 <div className="flex flex-wrap items-center gap-1 md:justify-end">
-                  <Button variant="ghost" size="sm" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}><BookOpen />{savedPage ? "继续阅读" : "阅读"}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}><BookOpen />{completed ? "再读一遍" : savedPage ? "继续阅读" : "阅读"}</Button>
                   <Button variant="ghost" size="sm" onClick={() => download(material.id)} disabled={downloadId === material.id}><Download />{downloadId === material.id ? "准备中…" : "下载"}</Button>
                   {canReorder && fullIndex >= 0 && (
                     <div className="flex items-center" aria-label={`调整${material.title}的顺序`}>

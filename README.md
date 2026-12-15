@@ -113,6 +113,12 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/15-new-content.png"><img src="docs/screenshots/15-new-content.png" width="100%" alt="学员端新内容角标" /></a>
 </p>
 <p align="center"><sub>学员端 · 管理员新增课件后的“新”角标</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/20-cross-device-progress.png"><img src="docs/screenshots/20-cross-device-progress.png" width="49%" alt="跨设备续读" /></a>
+  <a href="docs/screenshots/21-material-completed.png"><img src="docs/screenshots/21-material-completed.png" width="49%" alt="课件已读完状态" /></a>
+</p>
+<p align="center"><sub>学员端 · 跨设备续读与已读完状态</sub></p>
 <p align="center">
   <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
 </p>
@@ -125,7 +131,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 多数培训系统只解决「把课件发下去」。知学关注的是培训真正发生的部分：
 
 - **内容有归属**：课件、网盘文件、案例都绑定培训班，不存在散落在聊天群里的资料。
-- **学习有路径**：学员从班级密码进入，先读课件，再完成案例，最后正式提交，状态清晰可追踪。
+- **学习有路径**：学员从班级密码进入，先读课件，再完成案例，最后正式提交；阅读位置保存在账号中，换设备可续读，读完自动标记。
 - **新内容有提示**：管理员新增课件或案例后，学员下次进入班级会看到“新”角标，不用重新翻找。
 - **实作有交付**：案例不是勾选完成，而是结构化表单或真实文件成果；提交后锁定，管理员可复核。
 - **提交有反馈**：管理员可通过或退回并填写意见，学员看到意见后继续修改，直到通过。
@@ -138,7 +144,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | --- | --- | --- |
 | 培训班 | 浏览可加入班次，输入班级密码解锁 | 新建/编辑/归档班次，设置与重置访问密码 |
 | 班级成员 | — | 查看解锁学员、最后进入时间、案例记录，撤销单个学员访问 |
-| PDF 课件 | 在线阅读、搜索、缩放、翻页、页码跳转、续读、下载 | 上传、重命名、删除、排序 |
+| PDF 课件 | 在线阅读、搜索、缩放、页码跳转、跨设备续读/已读、下载 | 上传、重命名、删除、排序 |
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
 | 案例实训 | 12 种案例类型，结构化表单或成果文件提交，查看复核结果 | 创建/排序/归档案例，复核通过/退回并填写意见 |
 | 数据概览 | 查看自己的案例进度与提交状态 | 查看班次/案例/用户/提交率与最近提交 |

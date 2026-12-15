@@ -26,6 +26,16 @@ export default function PdfReaderPage() {
   const { user } = useCurrentUser();
   const utils = trpc.useUtils();
   const fileQuery = trpc.materials.url.useQuery({ materialId, download: false }, { enabled: Number.isInteger(materialId) && materialId > 0, retry: false, staleTime: 5 * 60_000 });
+  const progressQuery = trpc.materials.progress.useQuery({ materialId }, { enabled: Number.isInteger(materialId) && materialId > 0, retry: false, staleTime: 30_000 });
+  const saveProgress = trpc.materials.saveProgress.useMutation({
+    onSuccess: (data) => {
+      utils.materials.progress.setData({ materialId }, { page: data.page, totalPages: data.totalPages, completedAt: data.completedAt, updatedAt: new Date() });
+      if (Number.isInteger(classId) && classId > 0) void utils.classes.get.invalidate({ classId });
+    },
+  });
+  const saveProgressRef = useRef(saveProgress.mutate);
+  useEffect(() => { saveProgressRef.current = saveProgress.mutate; }, [saveProgress.mutate]);
+  const progressReady = progressQuery.isFetched || progressQuery.isError;
   const materialUrl = fileQuery.data?.url;
   const pdfQuery = useQuery({
     queryKey: ["material-pdf-content", materialId, materialUrl],
@@ -95,19 +105,17 @@ export default function PdfReaderPage() {
 
   // Restore the bookmark once both the document and the current user are known.
   useEffect(() => {
-    if (restoredProgress.current || numPages <= 0 || !user?.id) return;
-    const saved = readPdfProgress(user.id, materialId);
-    if (saved) {
+    if (restoredProgress.current || numPages <= 0 || !user?.id || !progressReady) return;
+    const saved = progressQuery.data ? progressQuery.data.page : readPdfProgress(user.id, materialId);
+    if (saved && saved > 1) {
       const target = Math.min(saved, numPages);
       restoringToPage.current = target;
       setCurrentPage(target);
     }
     restoredProgress.current = true;
-  }, [materialId, numPages, user?.id]);
+  }, [materialId, numPages, progressQuery.data, progressReady, user?.id]);
 
-  // Persist only after the restore pass; loading a document must not overwrite
-  // the bookmark with page 1. While a restore is pending, wait until the reader
-  // has actually moved to the saved page.
+  // Persist to the database (cross-device) and to localStorage (instant fallback).
   useEffect(() => {
     if (!restoredProgress.current || !numPages) return;
     if (restoringToPage.current !== null) {
@@ -115,6 +123,10 @@ export default function PdfReaderPage() {
       restoringToPage.current = null;
     }
     savePdfProgress(user?.id, materialId, currentPage);
+    const timeout = window.setTimeout(() => {
+      saveProgressRef.current({ materialId, page: currentPage, totalPages: numPages });
+    }, 600);
+    return () => window.clearTimeout(timeout);
   }, [currentPage, materialId, numPages, user?.id]);
 
   useEffect(() => {
@@ -215,6 +227,8 @@ export default function PdfReaderPage() {
           <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">无法打开课件</p><p className="mt-2 max-w-md text-sm text-[#c8cdd5]">{fileQuery.error ? errorMessage(fileQuery.error) : "文件地址无效"}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-white/25 bg-transparent text-[#f4f6f8] hover:bg-white/10 hover:text-white" onClick={() => fileQuery.refetch()}>重试</Button><Button onClick={() => navigate(backPath)}>返回班级</Button></div></div>
         ) : pdfQuery.isError || !pdfQuery.data ? (
           <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">课件加载失败</p><p className="mt-2 max-w-md text-sm text-[#c8cdd5]">{pdfQuery.error ? errorMessage(pdfQuery.error) : "未能读取课件内容"}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-white/25 bg-transparent text-[#f4f6f8] hover:bg-white/10 hover:text-white" onClick={() => pdfQuery.refetch()}>重试</Button><Button onClick={() => navigate(backPath)}>返回班级</Button></div></div>
+        ) : !progressReady ? (
+          <div className="flex h-full flex-col items-center justify-center" role="status"><p className="text-sm">正在恢复阅读进度…</p><p className="mt-2 text-xs text-[#c8cdd5]">从账号中读取上次阅读位置</p></div>
         ) : renderError ? (
           <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">PDF 解析失败</p><p className="mt-2 max-w-md px-4 text-sm text-[#c8cdd5]">{renderError}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-white/25 bg-transparent text-[#f4f6f8] hover:bg-white/10 hover:text-white" onClick={() => { setRenderError(""); pdfQuery.refetch(); }}>重新加载</Button><Button onClick={download}>尝试下载阅读</Button></div></div>
         ) : (
@@ -226,9 +240,9 @@ export default function PdfReaderPage() {
               onLoadProgress={({ loaded, total }: { loaded: number; total: number }) => setProgress(total ? Math.min(0.95, loaded / total) : 0.25)}
               onLoadSuccess={({ numPages: pages }) => {
                 setNumPages(pages);
-                const saved = user?.id ? readPdfProgress(user.id, materialId) : null;
-                const target = saved ? Math.min(saved, pages) : 1;
-                restoringToPage.current = saved ? target : null;
+                const saved = progressQuery.data ? progressQuery.data.page : (user?.id ? readPdfProgress(user.id, materialId) : null);
+                const target = saved && saved > 1 ? Math.min(saved, pages) : 1;
+                restoringToPage.current = target !== 1 ? target : null;
                 setCurrentPage(target);
                 restoredProgress.current = Boolean(user?.id);
                 setProgress(1);

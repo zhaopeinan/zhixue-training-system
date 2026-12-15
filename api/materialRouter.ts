@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { materials } from "@db/schema";
+import { materials, materialProgress } from "@db/schema";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { getDb } from "./queries/connection";
@@ -165,6 +165,56 @@ export const materialRouter = createRouter({
       } catch (error) {
         throw new TRPCError({ code: "BAD_REQUEST", message: storageMessage(error) });
       }
+    }),
+
+  progress: authedQuery
+    .input(z.object({ materialId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
+      if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
+      await getAccessibleClass(material.classId, ctx.user.role);
+      if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
+      }
+      const [row] = await getDb().select().from(materialProgress).where(and(
+        eq(materialProgress.userId, ctx.user.id),
+        eq(materialProgress.materialId, input.materialId),
+      )).limit(1);
+      return row ? { page: row.page, totalPages: row.totalPages, completedAt: row.completedAt, updatedAt: row.updatedAt } : null;
+    }),
+
+  saveProgress: authedQuery
+    .input(z.object({
+      materialId: z.number().int().positive(),
+      page: z.number().int().min(1),
+      totalPages: z.number().int().min(1).max(10000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const [material] = await db.select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
+      if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
+      await getAccessibleClass(material.classId, ctx.user.role);
+      if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
+      }
+      const page = Math.min(input.page, input.totalPages);
+      const [existing] = await db.select({ completedAt: materialProgress.completedAt }).from(materialProgress).where(and(
+        eq(materialProgress.userId, ctx.user.id),
+        eq(materialProgress.materialId, input.materialId),
+      )).limit(1);
+      const completedAt = page >= input.totalPages ? new Date() : existing?.completedAt ?? null;
+      const now = new Date();
+      await db.insert(materialProgress).values({
+        userId: ctx.user.id,
+        materialId: input.materialId,
+        page,
+        totalPages: input.totalPages,
+        completedAt,
+        updatedAt: now,
+      }).onDuplicateKeyUpdate({
+        set: { page, totalPages: input.totalPages, completedAt, updatedAt: now },
+      });
+      return { ok: true, page, totalPages: input.totalPages, completedAt };
     }),
 
   listForAdmin: adminQuery

@@ -162,6 +162,27 @@ export const driveFiles = mysqlTable("drive_files", {
 export type User = typeof users.$inferSelect;
 export type TrainingClass = typeof trainingClasses.$inferSelect;
 export type Material = typeof materials.$inferSelect;
+
+export const materialProgress = mysqlTable(
+  "material_progress",
+  {
+    id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
+    userId: bigint("userId", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    materialId: bigint("materialId", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => materials.id, { onDelete: "cascade" }),
+    page: int("page").default(1).notNull(),
+    totalPages: int("totalPages").default(0).notNull(),
+    completedAt: timestamp("completedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [uniqueIndex("material_progress_user_material_unique").on(table.userId, table.materialId)],
+);
+
+export type MaterialProgress = typeof materialProgress.$inferSelect;
 export type DriveFolder = typeof driveFolders.$inferSelect;
 export const caseTemplates = mysqlTable("case_templates", {
   id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
