@@ -1,0 +1,203 @@
+import { useState, type FormEvent } from "react";
+import { ArrowLeft, BookOpen, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { toast } from "sonner";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ClassCases } from "@/components/ClassCases";
+import { ClassDrive } from "@/components/ClassDrive";
+import { ClassFormDialog, type EditableClass } from "@/components/ClassFormDialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { PdfUploadDialog } from "@/components/PdfUploadDialog";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { errorMessage, formatDate, formatFileSize } from "@/lib/format";
+import { readPdfProgress } from "@/lib/pdfProgress";
+import { trpc } from "@/providers/trpc";
+
+type MaterialItem = { id: number; title: string; fileName: string; fileSize: number; createdAt: Date };
+
+export default function ClassDetailPage() {
+  const { user } = useCurrentUser();
+  const { classId: rawId } = useParams();
+  const classId = Number(rawId);
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const utils = trpc.useUtils();
+  const query = trpc.classes.get.useQuery({ classId }, { enabled: Number.isInteger(classId) && classId > 0, retry: false });
+  const [password, setPassword] = useState("");
+  const [unlockError, setUnlockError] = useState("");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<MaterialItem | null>(null);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<MaterialItem | null>(null);
+  const [downloadId, setDownloadId] = useState<number | null>(null);
+  const [section, setSection] = useState<"materials" | "drive" | "cases">(() => {
+    const tab = searchParams.get("tab");
+    return tab === "drive" || tab === "cases" ? tab : "materials";
+  });
+  const isAdmin = user?.role === "admin";
+
+  const unlock = trpc.classes.unlock.useMutation({
+    onSuccess: async () => {
+      setPassword("");
+      setUnlockError("");
+      await Promise.all([query.refetch(), utils.classes.list.invalidate()]);
+      toast.success("培训班已解锁");
+    },
+    onError: (error) => setUnlockError(errorMessage(error)),
+  });
+  const rename = trpc.materials.rename.useMutation({
+    onSuccess: async () => {
+      toast.success("课件标题已更新");
+      setRenameTarget(null);
+      await query.refetch();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const remove = trpc.materials.remove.useMutation({
+    onSuccess: async () => {
+      toast.success("课件已删除");
+      setDeleteTarget(null);
+      await Promise.all([query.refetch(), utils.classes.list.invalidate()]);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  function submitUnlock(event: FormEvent) {
+    event.preventDefault();
+    setUnlockError("");
+    unlock.mutate({ classId, password });
+  }
+
+  async function download(materialId: number) {
+    setDownloadId(materialId);
+    try {
+      const result = await utils.materials.url.fetch({ materialId, download: true });
+      const anchor = document.createElement("a");
+      anchor.href = result.url;
+      anchor.download = result.fileName;
+      anchor.target = "_blank";
+      anchor.rel = "noopener";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setDownloadId(null);
+    }
+  }
+
+  if (query.isLoading) return <div className="page-container"><div className="h-8 w-32 animate-pulse bg-muted" /><div className="mt-10 h-40 animate-pulse rounded-lg border bg-card" /><div className="mt-8 h-72 animate-pulse rounded-lg border bg-card" /></div>;
+  if (query.isError || !query.data) return <div className="page-container"><Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-primary"><ArrowLeft />返回培训班</Link><div className="py-20 text-center"><p className="font-semibold">无法打开培训班</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "培训班不存在"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重试</Button></div></div>;
+
+  const trainingClass = query.data;
+  if (!trainingClass.unlocked) {
+    return (
+      <div className="page-container">
+        <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />返回培训班</Link>
+        <div className="mx-auto max-w-md py-14 sm:py-24">
+          <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
+          <Badge variant="secondary" className="mt-6">{trainingClass.category}</Badge>
+          <h1 className="mt-4 text-2xl font-bold">{trainingClass.name}</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">该培训班受密码保护。验证通过后，本次账号可持续查看班级材料；管理员重置密码后需重新验证。</p>
+          <form onSubmit={submitUnlock} className="mt-7 space-y-4">
+            <div><label htmlFor="detail-class-password" className="field-label">班级访问密码</label><Input id="detail-class-password" className="form-input" type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+            {unlockError && <p role="alert" className="text-sm text-destructive">{unlockError}</p>}
+            <Button className="w-full" size="lg" type="submit" disabled={unlock.isPending}>{unlock.isPending ? "正在验证…" : "验证并查看材料"}</Button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-container">
+      <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />全部培训班</Link>
+      <header className="mt-5 border-b pb-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+          <div className="max-w-3xl">
+            <div className="flex flex-wrap items-center gap-3"><Badge variant="secondary">{trainingClass.category}</Badge>{trainingClass.status === "archived" && <Badge variant="outline">已归档</Badge>}</div>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight">{trainingClass.name}</h1>
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingClass.description || "暂无培训简介"}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {isAdmin && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />编辑班级</Button>}
+            {isAdmin && section === "materials" && <Button onClick={() => setUploadOpen(true)}><Upload />上传课件</Button>}
+          </div>
+        </div>
+      </header>
+
+      <div className="mt-7 flex border-b" role="tablist" aria-label="培训班内容">
+        <button type="button" role="tab" aria-selected={section === "materials"} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
+        <button type="button" role="tab" aria-selected={section === "drive"} onClick={() => setSection("drive")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
+        <button type="button" role="tab" aria-selected={section === "cases"} onClick={() => setSection("cases")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
+      </div>
+
+      {section === "materials" ? (
+      <section className="mt-7" aria-labelledby="materials-heading">
+        <div className="flex items-center justify-between">
+          <div><h2 id="materials-heading" className="text-lg font-bold">培训材料</h2><p className="mt-1 text-xs text-muted-foreground">共 {trainingClass.materials.length} 份 PDF，全部归属于当前培训班</p></div>
+          {isAdmin && trainingClass.materials.length > 0 && <Button variant="outline" size="sm" onClick={() => setUploadOpen(true)}><Plus />添加</Button>}
+        </div>
+
+        {trainingClass.materials.length === 0 ? (
+          <div className="mt-5 flex flex-col items-center rounded-lg border border-dashed py-20 text-center">
+            <FileText className="size-9 text-muted-foreground" />
+            <p className="mt-4 font-semibold">这个培训班还没有课件</p>
+            <p className="mt-2 text-sm text-muted-foreground">{isAdmin ? "上传第一份 PDF，学员即可开始阅读。" : "请等待管理员上传材料。"}</p>
+            {isAdmin && <Button className="mt-5" onClick={() => setUploadOpen(true)}><Upload />上传 PDF</Button>}
+          </div>
+        ) : (
+          <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-6">
+            {trainingClass.materials.map((material) => {
+              const savedPage = readPdfProgress(user?.id, material.id);
+              return (
+              <article key={material.id} className="flex flex-col gap-4 py-5 md:flex-row md:items-center">
+                <button type="button" className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}>
+                  <FileText className="size-6 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="min-w-0"><span className="block truncate font-semibold hover:text-primary">{material.title}</span><span className="mt-1 block text-xs text-muted-foreground">{formatFileSize(material.fileSize)} · {formatDate(material.createdAt)}{savedPage ? ` · 上次读到第 ${savedPage} 页` : ""}</span></span>
+                </button>
+                <div className="flex flex-wrap items-center gap-1 md:justify-end">
+                  <Button variant="ghost" size="sm" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}><BookOpen />{savedPage ? "继续阅读" : "阅读"}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => download(material.id)} disabled={downloadId === material.id}><Download />{downloadId === material.id ? "准备中…" : "下载"}</Button>
+                  {isAdmin && <Button variant="ghost" size="sm" onClick={() => { setRenameTarget(material); setRenameTitle(material.title); }}><Pencil />重命名</Button>}
+                  {isAdmin && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`删除${material.title}`} onClick={() => setDeleteTarget(material)}><Trash2 /></Button>}
+                </div>
+              </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      ) : section === "drive" ? (
+        <div className="mt-7"><ClassDrive classId={classId} isAdmin={Boolean(isAdmin)} /></div>
+      ) : (
+        <div className="mt-7"><ClassCases classId={classId} isAdmin={Boolean(isAdmin)} /></div>
+      )}
+
+      <PdfUploadDialog classId={classId} open={uploadOpen} onOpenChange={setUploadOpen} />
+      {isAdmin && <ClassFormDialog open={editOpen} onOpenChange={setEditOpen} trainingClass={trainingClass as EditableClass} />}
+
+      <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => { if (!open) setRenameTarget(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>重命名课件</DialogTitle><DialogDescription>仅修改展示标题，不会变更 PDF 文件。</DialogDescription></DialogHeader>
+          <form onSubmit={(event) => { event.preventDefault(); if (renameTarget) rename.mutate({ materialId: renameTarget.id, title: renameTitle }); }} className="space-y-4">
+            <div><label htmlFor="rename-material" className="field-label">课件标题</label><Input id="rename-material" className="form-input" value={renameTitle} onChange={(e) => setRenameTitle(e.target.value)} maxLength={120} required /></div>
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setRenameTarget(null)}>取消</Button><Button type="submit" disabled={rename.isPending}>{rename.isPending ? "正在保存…" : "保存"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>删除“{deleteTarget?.title}”？</AlertDialogTitle><AlertDialogDescription>PDF 文件将从培训班和云端存储中永久删除，此操作不可撤销。</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deleteTarget && remove.mutate({ materialId: deleteTarget.id })} disabled={remove.isPending}>{remove.isPending ? "正在删除…" : "确认删除"}</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

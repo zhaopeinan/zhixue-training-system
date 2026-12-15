@@ -1,0 +1,174 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { caseSubmissions, classAccess, driveFiles, driveFolderAccess, driveFolders, materials, trainingCases, trainingClasses } from "@db/schema";
+import { normalizeDeepResearchData } from "@contracts/deepResearch";
+import { normalizePptGenerationData } from "@contracts/pptGeneration";
+import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
+import { createRouter } from "./middleware";
+import { adminQuery, authedQuery } from "./auth/procedures";
+import { hashPassword, verifyPassword } from "./auth/password";
+import { getDb } from "./queries/connection";
+import { storage } from "./lib/storage";
+
+function classSummary(row: typeof trainingClasses.$inferSelect) {
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    description: row.description,
+    status: row.status,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export async function hasClassAccess(userId: number, classId: number, role: "user" | "admin") {
+  if (role === "admin") return true;
+  const [access] = await getDb()
+    .select({ id: classAccess.id })
+    .from(classAccess)
+    .where(and(eq(classAccess.userId, userId), eq(classAccess.classId, classId)))
+    .limit(1);
+  return Boolean(access);
+}
+
+export async function getAccessibleClass(classId: number, role: "user" | "admin") {
+  const [row] = await getDb().select().from(trainingClasses).where(eq(trainingClasses.id, classId)).limit(1);
+  if (!row || (role !== "admin" && row.status !== "active")) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在或已归档" });
+  }
+  return row;
+}
+
+const classFields = {
+  name: z.string().trim().min(2, "培训班名称至少 2 个字符").max(100),
+  category: z.string().trim().min(1, "请填写培训分类").max(50),
+  description: z.string().trim().max(1000, "简介最多 1000 字").optional(),
+};
+
+export const classRouter = createRouter({
+  list: authedQuery.query(async ({ ctx }) => {
+    const db = getDb();
+    const allClasses = await db.select().from(trainingClasses).orderBy(desc(trainingClasses.updatedAt));
+    const visible = ctx.user.role === "admin" ? allClasses : allClasses.filter((item) => item.status === "active");
+    const [materialRows, accessRows] = await Promise.all([
+      db.select({ id: materials.id, classId: materials.classId }).from(materials),
+      db.select({ classId: classAccess.classId }).from(classAccess).where(eq(classAccess.userId, ctx.user.id)),
+    ]);
+    const unlocked = new Set(accessRows.map((item) => item.classId));
+    return visible.map((row) => ({
+      ...classSummary(row),
+      materialCount: materialRows.filter((item) => item.classId === row.id).length,
+      unlocked: ctx.user.role === "admin" || unlocked.has(row.id),
+    }));
+  }),
+
+  get: authedQuery
+    .input(z.object({ classId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const row = await getAccessibleClass(input.classId, ctx.user.role);
+      const unlocked = await hasClassAccess(ctx.user.id, input.classId, ctx.user.role);
+      if (!unlocked) return { ...classSummary(row), unlocked: false, materials: [] };
+      const rows = await getDb()
+        .select({
+          id: materials.id,
+          classId: materials.classId,
+          title: materials.title,
+          fileName: materials.fileName,
+          fileSize: materials.fileSize,
+          sortOrder: materials.sortOrder,
+          createdAt: materials.createdAt,
+          updatedAt: materials.updatedAt,
+        })
+        .from(materials)
+        .where(eq(materials.classId, input.classId))
+        .orderBy(asc(materials.sortOrder), desc(materials.createdAt));
+      return { ...classSummary(row), unlocked: true, materials: rows };
+    }),
+
+  unlock: authedQuery
+    .input(z.object({ classId: z.number().int().positive(), password: z.string().min(1, "请输入培训班访问密码") }))
+    .mutation(async ({ ctx, input }) => {
+      const row = await getAccessibleClass(input.classId, ctx.user.role);
+      if (!(await verifyPassword(input.password, row.accessPasswordHash))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "访问密码不正确，请向管理员确认" });
+      }
+      await getDb().insert(classAccess).values({ classId: input.classId, userId: ctx.user.id }).onDuplicateKeyUpdate({
+        set: { createdAt: new Date() },
+      });
+      return { ok: true };
+    }),
+
+  create: adminQuery
+    .input(z.object({ ...classFields, accessPassword: z.string().min(4, "访问密码至少 4 位").max(50) }))
+    .mutation(async ({ input }) => {
+      const [{ id }] = await getDb().insert(trainingClasses).values({
+        name: input.name,
+        category: input.category,
+        description: input.description ?? "",
+        accessPasswordHash: await hashPassword(input.accessPassword),
+      }).$returningId();
+      return { id };
+    }),
+
+  update: adminQuery
+    .input(z.object({
+      classId: z.number().int().positive(),
+      ...classFields,
+      status: z.enum(["active", "archived"]),
+      accessPassword: z.string().min(4, "访问密码至少 4 位").max(50).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [existing] = await db.select().from(trainingClasses).where(eq(trainingClasses.id, input.classId)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在" });
+      await db.update(trainingClasses).set({
+        name: input.name,
+        category: input.category,
+        description: input.description ?? "",
+        status: input.status,
+        ...(input.accessPassword ? { accessPasswordHash: await hashPassword(input.accessPassword) } : {}),
+      }).where(eq(trainingClasses.id, input.classId));
+      if (input.accessPassword) await db.delete(classAccess).where(eq(classAccess.classId, input.classId));
+      return { ok: true, passwordChanged: Boolean(input.accessPassword) };
+    }),
+
+  remove: adminQuery
+    .input(z.object({ classId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [existing] = await db.select({ id: trainingClasses.id }).from(trainingClasses).where(eq(trainingClasses.id, input.classId)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在" });
+      const [materialFiles, sharedFiles, folders, cases] = await Promise.all([
+        db.select({ fileKey: materials.fileKey }).from(materials).where(eq(materials.classId, input.classId)),
+        db.select({ fileKey: driveFiles.fileKey }).from(driveFiles).where(eq(driveFiles.classId, input.classId)),
+        db.select({ id: driveFolders.id }).from(driveFolders).where(eq(driveFolders.classId, input.classId)),
+        db.select({ id: trainingCases.id }).from(trainingCases).where(eq(trainingCases.classId, input.classId)),
+      ]);
+      const caseIds = cases.map((item) => item.id);
+      const researchSubmissions = caseIds.length
+        ? await db.select({ data: caseSubmissions.data }).from(caseSubmissions).where(inArray(caseSubmissions.caseId, caseIds))
+        : [];
+      const resultFileKeys = researchSubmissions.flatMap((item) => {
+        const researchFile = normalizeDeepResearchData(item.data).resultFile;
+        const pptFile = normalizePptGenerationData(item.data).resultFile;
+        const videoFile = normalizeVideoAnimationData(item.data).resultFile;
+        return [researchFile?.fileKey, pptFile?.fileKey, videoFile?.fileKey].filter((key): key is string => Boolean(key));
+      });
+      const fileKeys = [...materialFiles, ...sharedFiles].map((item) => item.fileKey).concat(resultFileKeys);
+      const folderIds = folders.map((item) => item.id);
+      await db.transaction(async (tx) => {
+        if (caseIds.length) await tx.delete(caseSubmissions).where(inArray(caseSubmissions.caseId, caseIds));
+        await tx.delete(trainingCases).where(eq(trainingCases.classId, input.classId));
+        if (folderIds.length) await tx.delete(driveFolderAccess).where(inArray(driveFolderAccess.folderId, folderIds));
+        await tx.delete(driveFiles).where(eq(driveFiles.classId, input.classId));
+        await tx.delete(driveFolders).where(eq(driveFolders.classId, input.classId));
+        await tx.delete(materials).where(eq(materials.classId, input.classId));
+        await tx.delete(classAccess).where(eq(classAccess.classId, input.classId));
+        await tx.delete(trainingClasses).where(eq(trainingClasses.id, input.classId));
+      });
+      if (fileKeys.length) await storage.deleteFiles({ fileKeys });
+      return { ok: true };
+    }),
+});

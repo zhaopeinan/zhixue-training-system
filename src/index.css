@@ -1,0 +1,174 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Primitive palette */
+    --blue-600: 0.517 0.235 262.7;
+    --blue-50: 0.965 0.018 250;
+    --ink-900: 0.24 0.035 259;
+    --ink-700: 0.40 0.035 255;
+    --ink-600: 0.51 0.035 255;
+    --paper: 0.995 0.002 240;
+    --canvas: 0.982 0.006 240;
+    --line: 0.92 0.015 245;
+    --success: 0.54 0.11 163;
+    --danger: 0.58 0.22 27;
+
+    /* Semantic tokens */
+    --background: var(--canvas);
+    --foreground: var(--ink-900);
+    --card: var(--paper);
+    --card-foreground: var(--ink-900);
+    --popover: var(--paper);
+    --popover-foreground: var(--ink-900);
+    --primary: var(--blue-600);
+    --primary-foreground: var(--paper);
+    --secondary: var(--blue-50);
+    --secondary-foreground: var(--blue-600);
+    --muted: var(--blue-50);
+    --muted-foreground: var(--ink-700);
+    --accent: var(--blue-50);
+    --accent-foreground: var(--blue-600);
+    --destructive: var(--danger);
+    --destructive-foreground: var(--paper);
+    --border: var(--line);
+    --input: var(--line);
+    --ring: var(--blue-600);
+    --radius: 0.5rem;
+    --sidebar-background: var(--paper);
+    --sidebar-foreground: var(--ink-900);
+    --sidebar-primary: var(--blue-600);
+    --sidebar-primary-foreground: var(--paper);
+    --sidebar-accent: var(--blue-50);
+    --sidebar-accent-foreground: var(--blue-600);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--blue-600);
+
+    /* Component tokens */
+    --reader-surface: 0.19 0.025 255;
+    --reader-chrome: 0.235 0.028 255;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    min-height: 100%;
+    background: oklch(var(--background));
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    min-width: 320px;
+    min-height: 100dvh;
+    margin: 0;
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button, a, input, textarea, select {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input, textarea, select {
+    color: oklch(var(--foreground));
+    caret-color: oklch(var(--primary));
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: oklch(var(--muted-foreground));
+    opacity: 1;
+  }
+
+  button, a {
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: oklch(var(--primary) / 0.16);
+  }
+
+  :focus-visible {
+    outline: 2px solid oklch(var(--ring));
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .page-container {
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
+    padding: 24px 16px 96px;
+  }
+
+  .field-label {
+    display: block;
+    margin-bottom: 6px;
+    color: oklch(var(--foreground));
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .form-input {
+    min-height: 44px;
+    background: oklch(var(--paper));
+    color: oklch(var(--foreground));
+    caret-color: oklch(var(--primary));
+  }
+
+  .form-input::placeholder {
+    color: oklch(var(--muted-foreground));
+    opacity: 1;
+  }
+
+  .status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+  }
+
+  .reader-page {
+    animation: reader-page-in 130ms ease-out;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
+  }
+
+  .loading-track {
+    transform-origin: left;
+    transition: transform 180ms ease-out, opacity 100ms ease-out;
+  }
+}
+
+@keyframes reader-page-in {
+  from { opacity: 0.55; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (min-width: 768px) {
+  .page-container {
+    padding: 36px 32px 56px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .page-container {
+    padding-inline: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

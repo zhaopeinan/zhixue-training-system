@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私下报告安全问题
+    url: https://github.com/zhaopeinan/zhixue-training-system/security/advisories/new
+    about: 请不要公开提交安全漏洞，使用 GitHub Security Advisory。
+  - name: 阅读贡献指南
+    url: https://github.com/zhaopeinan/zhixue-training-system/blob/main/CONTRIBUTING.md
+    about: 本地开发、提交约定与 PR 检查清单。

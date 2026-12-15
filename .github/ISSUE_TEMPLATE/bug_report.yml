@@ -1,0 +1,64 @@
+name: Bug report
+description: 报告可复现的功能缺陷
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先搜索是否已有相同 Issue，并**不要**在报告中粘贴真实学员信息、密钥或内部 URL。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 发生了什么？影响哪些用户或流程？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请按顺序列出最小复现步骤。
+      placeholder: |
+        1. 登录管理员账号
+        2. 新建培训班并上传 PDF
+        3. 用学员账号解锁班级
+        4. 打开课件，发现……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - 本地开发（npm run dev）
+        - 生产构建（npm run build && npm start）
+        - Docker Compose
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 commit
+      placeholder: 例如 main@abc1234
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志或截图
+      description: 请先脱敏。浏览器控制台、服务端日志或截图都可以。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索过现有 Issue
+          required: true
+        - label: 我未在报告中包含真实学员信息、密钥或内部 URL
+          required: true

@@ -1,0 +1,220 @@
+import { useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Download,
+  FileCheck2,
+  LoaderCircle,
+  LockKeyhole,
+  Presentation,
+  RefreshCw,
+  Upload,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { errorMessage, formatDate } from "@/lib/format";
+import { trpc } from "@/providers/trpc";
+import {
+  normalizePptGenerationData,
+  pptGenerationProgress,
+  PPT_MAX_FILE_SIZE,
+  type PptGenerationData,
+} from "@contracts/pptGeneration";
+import { DEFAULT_WORKBUDDY_DOWNLOAD_URL } from "@contracts/deepResearch";
+import { PptGuide } from "./PptGuide";
+
+const workflowSteps = ["阅读操作指南", "在 WorkBuddy 制作 PPT", "上传 PPT 成果", "正式提交结果"];
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function toBase64(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+export function PptGenerationForm({
+  caseId,
+  workbuddyDownloadUrl = DEFAULT_WORKBUDDY_DOWNLOAD_URL,
+  submissionId,
+  initialData,
+  status,
+  readOnly = false,
+  onChanged,
+}: {
+  caseId: number;
+  workbuddyDownloadUrl?: string;
+  submissionId?: number;
+  initialData?: PptGenerationData;
+  status?: "draft" | "submitted" | null;
+  readOnly?: boolean;
+  onChanged?: () => void | Promise<unknown>;
+}) {
+  const [data, setData] = useState<PptGenerationData>(() => normalizePptGenerationData(initialData));
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [running, setRunning] = useState<"upload" | "download" | "submit" | null>(null);
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState(status === "submitted");
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const locked = readOnly || submitted || status === "submitted";
+  const progress = submitted || status === "submitted" ? 100 : pptGenerationProgress(data);
+  const uploadMutation = trpc.cases.uploadPptResult.useMutation();
+  const submitMutation = trpc.cases.submitPpt.useMutation();
+  const utils = trpc.useUtils();
+
+  function chooseFile(file: File | null) {
+    setError("");
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (!/\.pptx$/i.test(file.name)) {
+      setSelectedFile(null);
+      setError("请选择 .pptx 格式的 PPT 成果，其他格式请先转换后再上传。");
+      return;
+    }
+    if (file.size <= 0 || file.size > PPT_MAX_FILE_SIZE) {
+      setSelectedFile(null);
+      setError("PPT 文件不能为空，且不能超过 30MB。");
+      return;
+    }
+    setSelectedFile(file);
+  }
+
+  async function uploadResult() {
+    if (!selectedFile) {
+      setError("请先选择 WorkBuddy 生成的 .pptx 成果文件。");
+      return;
+    }
+    setRunning("upload");
+    setError("");
+    try {
+      const contentBase64 = toBase64(await selectedFile.arrayBuffer());
+      const result = await uploadMutation.mutateAsync({ caseId, fileName: selectedFile.name, contentBase64 });
+      setData(result.data);
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      toast.success("PPT 成果已上传", { description: "文件已保存，可下载复核或正式提交。" });
+      await onChanged?.();
+    } catch (cause) {
+      const message = errorMessage(cause);
+      setError(message);
+      toast.error("文件上传失败", { description: message });
+    } finally {
+      setRunning(null);
+    }
+  }
+
+  async function downloadResult() {
+    setRunning("download");
+    setError("");
+    try {
+      const result = await utils.cases.downloadPptResult.fetch({ caseId, submissionId });
+      const anchor = document.createElement("a");
+      anchor.href = result.url;
+      anchor.download = result.fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      toast.error("文件下载失败", { description: errorMessage(cause) });
+    } finally {
+      setRunning(null);
+    }
+  }
+
+  async function submitResult() {
+    if (!window.confirm("正式提交后，上传的 PPT 成果将锁定，不能再替换。确认提交吗？")) return;
+    setRunning("submit");
+    setError("");
+    try {
+      await submitMutation.mutateAsync({ caseId });
+      setSubmitted(true);
+      toast.success("PPT 成果已正式提交并锁定");
+      await onChanged?.();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      toast.error("提交失败", { description: errorMessage(cause) });
+    } finally {
+      setRunning(null);
+    }
+  }
+
+  function openUpload() {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("ppt-upload-section")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  }
+
+  return (
+    <div className="mt-7 space-y-8">
+      <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="ppt-steps-heading">
+        <div className="flex flex-col gap-4 border-b bg-secondary/35 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div><h2 id="ppt-steps-heading" className="flex items-center gap-2 text-base font-bold"><Presentation className="size-5 text-primary" />PPT 制作任务流程</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">根据案例一的调研报告在 WorkBuddy 制作 PPT，本系统仅提供操作指导与结果接收。</p></div>
+          <Badge variant="outline" className="w-fit bg-card">完成度 {progress}%</Badge>
+        </div>
+        <ol className="grid sm:grid-cols-2 lg:grid-cols-4">
+          {workflowSteps.map((step, index) => {
+            const done = index === 0 || index === 1 && Boolean(data.resultFile) || index === 2 && Boolean(data.resultFile) || index === 3 && (submitted || status === "submitted");
+            const active = !done && (index === 0 || index === 1 && !data.resultFile || index === 2 && !data.resultFile || index === 3 && !submitted);
+            return <li key={step} className="relative flex min-h-24 items-center gap-3 border-b p-4 last:border-b-0 sm:border-r sm:px-5 lg:border-b-0 lg:last:border-r-0">
+              <span className={`flex size-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${done ? "border-primary bg-primary text-primary-foreground" : active ? "border-primary bg-secondary text-primary" : "bg-muted text-muted-foreground"}`}>{done ? <Check className="size-4" /> : index + 1}</span>
+              <p className="text-sm font-semibold">{step}</p>
+            </li>;
+          })}
+        </ol>
+        <div className="h-1 bg-muted"><div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} /></div>
+      </section>
+
+      <PptGuide hasResultFile={Boolean(data.resultFile)} submitted={submitted || status === "submitted"} workbuddyDownloadUrl={workbuddyDownloadUrl} onOpenUpload={openUpload} />
+
+      {(submitted || status === "submitted") && <div className="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950"><LockKeyhole className="mt-0.5 size-5 shrink-0" /><div><p className="text-sm font-bold">PPT 成果已正式提交并锁定</p><p className="mt-1 text-xs leading-5">仍可下载已保存的 PPT 文件，但不能替换或重复提交。</p></div></div>}
+      {readOnly && <div className="rounded-lg border bg-secondary/45 p-4 text-xs leading-5 text-muted-foreground">管理员只读视图：可查看并下载学员上传的 PPT 成果，不可代替学员上传或提交。</div>}
+      {error && <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" /><div><p className="font-semibold text-destructive">当前操作未完成</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{error}</p></div></div>}
+
+      <section id="ppt-upload-section" className="scroll-mt-24 rounded-xl border bg-card p-5 sm:p-6" aria-labelledby="ppt-upload-heading">
+        <div className="flex items-start gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><Upload className="size-5" /></span><div><h2 id="ppt-upload-heading" className="text-lg font-bold">上传 PPT 成果</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">仅接收 WorkBuddy 生成的 .pptx 文件，最大 30MB。上传后可下载复核，再正式提交。</p></div></div>
+
+        {data.resultFile && <div className="mt-6 flex flex-col gap-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white text-emerald-700"><FileCheck2 className="size-6" /></span>
+          <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-emerald-950">{data.resultFile.fileName}</p><p className="mt-1 text-xs leading-5 text-emerald-800">{formatFileSize(data.resultFile.fileSize)} · 上传于 {formatDate(new Date(data.resultFile.uploadedAt))}</p></div>
+          <Button type="button" variant="outline" className="bg-white" disabled={Boolean(running)} onClick={() => void downloadResult()}>{running === "download" ? <LoaderCircle className="animate-spin" /> : <Download />}{running === "download" ? "正在获取文件…" : "下载复核"}</Button>
+        </div>}
+
+        {!locked && <>
+          <div
+            className={`mt-6 rounded-lg border border-dashed p-6 text-center transition-colors ${dragging ? "border-primary bg-secondary/50" : "bg-secondary/15"}`}
+            onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files[0] ?? null); }}
+          >
+            <Presentation className="mx-auto size-8 text-primary" />
+            <p className="mt-3 text-sm font-semibold">拖拽 PPT 成果到这里，或点击选择文件</p>
+            <p className="mt-1 text-xs text-muted-foreground">仅支持 .pptx，单文件最大 30MB</p>
+            <input ref={fileInputRef} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" id="ppt-result-file" disabled={Boolean(running)} onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} />
+            <Button type="button" variant="outline" className="mt-4" disabled={Boolean(running)} onClick={() => fileInputRef.current?.click()}>选择 PPT 文件</Button>
+          </div>
+          {selectedFile && <div className="mt-4 flex flex-col gap-3 rounded-lg border bg-secondary/25 p-4 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{selectedFile.name}</p><p className="mt-1 text-xs text-muted-foreground">{formatFileSize(selectedFile.size)}</p></div>
+            <Button type="button" disabled={Boolean(running)} onClick={() => void uploadResult()}>{running === "upload" ? <LoaderCircle className="animate-spin" /> : data.resultFile ? <RefreshCw /> : <Upload />}{running === "upload" ? "正在上传…" : data.resultFile ? "替换为当前文件" : "上传并保存 PPT"}</Button>
+          </div>}
+        </>}
+
+        {data.resultFile && !locked && <div className="mt-6 flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div><p className="text-sm font-bold">确认文件后正式提交</p><p className="mt-1 text-xs leading-5 text-muted-foreground">提交后不能替换文件。若需修改，请先重新上传最终版本并下载复核。</p></div>
+          <Button type="button" className="shrink-0" disabled={Boolean(running)} onClick={() => void submitResult()}>{running === "submit" ? <LoaderCircle className="animate-spin" /> : <CheckCircle2 />}{running === "submit" ? "正在提交…" : "正式提交 PPT 成果"}</Button>
+        </div>}
+      </section>
+    </div>
+  );
+}
