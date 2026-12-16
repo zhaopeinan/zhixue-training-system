@@ -147,6 +147,11 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 <p align="center"><sub>管理端 · 复核、账号安全、访问撤销与公告操作审计</sub></p>
 
 <p align="center">
+  <a href="docs/screenshots/30-admin-class-list.png"><img src="docs/screenshots/30-admin-class-list.png" width="70%" alt="班次管理看板" /></a>
+</p>
+<p align="center"><sub>班次管理 · 每班提交率、复核状态、资源与排序</sub></p>
+
+<p align="center">
   <a href="docs/screenshots/28-class-stats.png"><img src="docs/screenshots/28-class-stats.png" width="85%" alt="班级统计" /></a>
 </p>
 <p align="center"><sub>管理端 · 单个班级的成员、案例提交率与复核状态</sub></p>
