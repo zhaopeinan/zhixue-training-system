@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, BarChart3, BookOpenText, CheckCircle2, ChevronRight, FileText, LockKeyhole, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, BarChart3, BookOpenText, CheckCircle2, ChevronRight, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -22,12 +22,23 @@ export default function ClassListPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ClassFilter>("all");
   const [sortBy, setSortBy] = useState<"updated" | "completion" | "members">("updated");
+  const [statusPendingId, setStatusPendingId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EditableClass | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<{ id: number; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EditableClass | null>(null);
   const isAdmin = user?.role === "admin";
   const sessionExpired = classesQuery.error?.data?.code === "UNAUTHORIZED";
+
+  const setStatus = trpc.classes.update.useMutation({
+    onMutate: ({ classId }) => setStatusPendingId(classId),
+    onSuccess: async (_result, input) => {
+      toast.success(input.status === "archived" ? "培训班已归档，学员入口已关闭" : "培训班已恢复，学员可以继续进入");
+      await Promise.all([utils.classes.list.invalidate(), utils.admin.overview.invalidate()]);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () => setStatusPendingId(null),
+  });
 
   const remove = trpc.classes.remove.useMutation({
     onSuccess: async () => {
@@ -189,6 +200,7 @@ export default function ClassListPage() {
                   {isAdmin && (
                     <>
                       <Button variant="ghost" size="icon" aria-label={`查看${item.name}统计`} onClick={() => navigate(`/classes/${item.id}?tab=stats`)}><BarChart3 /></Button>
+                      <Button variant="ghost" size="icon" aria-label={item.status === "active" ? `归档${item.name}` : `恢复${item.name}`} title={item.status === "active" ? "归档班级" : "恢复班级"} disabled={statusPendingId === item.id} onClick={() => setStatus.mutate({ classId: item.id, name: item.name, category: item.category, description: item.description ?? "", status: item.status === "active" ? "archived" : "active" })}>{statusPendingId === item.id ? <LoaderCircle className="animate-spin" /> : item.status === "active" ? <Archive /> : <RotateCcw />}</Button>
                       <Button variant="ghost" size="icon" aria-label={`编辑${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}><Pencil /></Button>
                       <Button variant="ghost" size="icon" aria-label={`删除${item.name}`} className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(item)}><Trash2 /></Button>
                     </>
