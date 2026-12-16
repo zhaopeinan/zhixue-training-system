@@ -7,6 +7,7 @@ import { normalizeDeepResearchData } from "@contracts/deepResearch";
 import { normalizePptGenerationData } from "@contracts/pptGeneration";
 import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
 import { writeAuditLog } from "./lib/audit";
+import { buildActivityTrend } from "./lib/activityTrend";
 import { buildClassStats } from "./lib/classStats";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
@@ -248,6 +249,8 @@ export const classRouter = createRouter({
           caseId: caseSubmissions.caseId,
           status: caseSubmissions.status,
           updatedAt: caseSubmissions.updatedAt,
+          submittedAt: caseSubmissions.submittedAt,
+          reviewedAt: caseSubmissions.reviewedAt,
         }).from(caseSubmissions)
           .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
           .where(eq(trainingCases.classId, input.classId)),
@@ -265,7 +268,7 @@ export const classRouter = createRouter({
         driveFileCount: Number(driveFileCountRow[0]?.count ?? 0),
         driveFolderCount: Number(driveFolderCountRow[0]?.count ?? 0),
       });
-      return { class: classSummary(trainingClass), ...stats };
+      return { class: classSummary(trainingClass), ...stats, trend: buildActivityTrend(submissionRows, { days: 14 }) };
     }),
 
   memberDetail: adminQuery

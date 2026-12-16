@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Download, FileText, FolderOpen, RotateCcw, Search, Users } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ClassMemberDetailDialog } from "@/components/ClassMemberDetailDialog";
@@ -42,7 +43,7 @@ export function ClassStats({ classId }: { classId: number }) {
   if (query.isLoading) return <div className="space-y-4">{[1, 2, 3].map((item) => <div key={item} className="h-36 animate-pulse rounded-xl border bg-card" />)}</div>;
   if (query.isError || !query.data) return <div className="rounded-xl border border-dashed py-16 text-center"><p className="font-semibold">班级统计加载失败</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "暂无数据"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div>;
 
-  const { class: trainingClass, summary } = query.data;
+  const { class: trainingClass, summary, trend } = query.data;
   const cards = [
     { label: "班级成员", value: summary.memberCount, note: summary.disabledMemberCount ? `含 ${summary.disabledMemberCount} 名已停用` : "已解锁本班的学员", icon: Users },
     { label: "正式提交率", value: `${summary.completionRate}%`, note: `${summary.submittedCount} / ${summary.activeCaseCount * summary.memberCount} 个成员-案例`, icon: ClipboardCheck },
@@ -99,6 +100,25 @@ export function ClassStats({ classId }: { classId: number }) {
           <p className="mt-2 text-2xl font-bold tracking-tight">{card.value}</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">{card.note}</p>
         </div>)}
+      </div>
+
+      <div className="rounded-xl border bg-card p-4 sm:p-5" role="img" aria-label="近 14 天正式提交与复核完成趋势">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-sm font-bold">近 14 天活动</h3><p className="mt-1 text-xs text-muted-foreground">正式提交与复核完成数量。</p></div>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#2563eb]" />正式提交</span><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#16a34a]" />复核完成</span></div>
+        </div>
+        <div className="mt-4 h-48 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={trend} margin={{ top: 4, right: 4, left: -16, bottom: 0 }} barGap={3}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} width={28} />
+              <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+              <Bar dataKey="submissions" name="正式提交" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="reviews" name="复核完成" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={18} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
       {attention.length > 0 && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 sm:p-5">
