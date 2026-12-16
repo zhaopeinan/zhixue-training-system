@@ -267,6 +267,52 @@ export const classRouter = createRouter({
       return { class: classSummary(trainingClass), ...stats };
     }),
 
+  memberDetail: adminQuery
+    .input(z.object({ classId: z.number().int().positive(), userId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      await getAccessibleClass(input.classId, "admin");
+      const db = getDb();
+      const [member] = await db.select({
+        userId: users.id,
+        name: users.name,
+        username: users.username,
+        phone: users.phone,
+        userStatus: users.status,
+        joinedAt: classAccess.createdAt,
+        lastSeenAt: classAccess.lastSeenAt,
+      }).from(classAccess)
+        .innerJoin(users, eq(classAccess.userId, users.id))
+        .where(and(eq(classAccess.classId, input.classId), eq(classAccess.userId, input.userId)))
+        .limit(1);
+      if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "该学员未解锁本班" });
+      const cases = await db.select({
+        id: trainingCases.id,
+        title: trainingCases.title,
+        caseType: trainingCases.caseType,
+        status: trainingCases.status,
+        dueAt: trainingCases.dueAt,
+      }).from(trainingCases)
+        .where(eq(trainingCases.classId, input.classId))
+        .orderBy(asc(trainingCases.sortOrder), asc(trainingCases.id));
+      const caseIds = cases.map((item) => item.id);
+      const submissions = caseIds.length
+        ? await db.select({
+          caseId: caseSubmissions.caseId,
+          status: caseSubmissions.status,
+          progress: caseSubmissions.progress,
+          updatedAt: caseSubmissions.updatedAt,
+          submittedAt: caseSubmissions.submittedAt,
+          reviewedAt: caseSubmissions.reviewedAt,
+          reviewComment: caseSubmissions.reviewComment,
+        }).from(caseSubmissions).where(and(eq(caseSubmissions.userId, input.userId), inArray(caseSubmissions.caseId, caseIds)))
+        : [];
+      const byCase = new Map(submissions.map((item) => [item.caseId, item]));
+      return {
+        member,
+        cases: cases.map((item) => ({ ...item, submission: byCase.get(item.id) ?? null })),
+      };
+    }),
+
   announcements: authedQuery
     .input(z.object({ classId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Download, FileText, FolderOpen, RotateCcw, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { ClassMemberDetailDialog } from "@/components/ClassMemberDetailDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buildClassCasesCsv, buildClassMembersCsv, dateStamp } from "@/lib/classStatsCsv";
@@ -30,6 +31,7 @@ export function ClassStats({ classId }: { classId: number }) {
   const [caseSearch, setCaseSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState<ClassMemberFilter>("all");
   const [memberSearch, setMemberSearch] = useState("");
+  const [selectedMember, setSelectedMember] = useState<{ userId: number; name: string } | null>(null);
   const cases = useMemo(() => query.data?.cases ?? [], [query.data?.cases]);
   const members = useMemo(() => query.data?.members ?? [], [query.data?.members]);
   const activeCaseCount = query.data?.summary.activeCaseCount ?? 0;
@@ -145,8 +147,8 @@ export function ClassStats({ classId }: { classId: number }) {
         </div>
         {filteredMembers.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">{members.length ? "没有匹配的学员。" : "还没有学员解锁本班。"}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th><th className="px-4 py-3 font-medium">最近活动</th></tr></thead>
+            <table className="w-full min-w-[900px] text-left text-sm">
+              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium">操作</th></tr></thead>
               <tbody className="divide-y">
                 {filteredMembers.map((item) => <tr key={item.userId} className="align-middle">
                   <td className="max-w-[220px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.name}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">@{item.username}</p></td>
@@ -159,6 +161,7 @@ export function ClassStats({ classId }: { classId: number }) {
                   <td className="px-3 py-3 text-right">{item.draftCount}</td>
                   <td className="px-3 py-3 text-right text-muted-foreground">{item.notStartedCount}</td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">{item.lastActivityAt ? formatDateTime(item.lastActivityAt) : "暂无案例活动"}</td>
+                  <td className="px-4 py-3"><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedMember({ userId: item.userId, name: item.name })}>明细</Button></td>
                 </tr>)}
               </tbody>
             </table>
@@ -167,6 +170,8 @@ export function ClassStats({ classId }: { classId: number }) {
       </div>
 
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><FolderOpen className="size-3.5" />共 {summary.driveFolderCount} 个网盘文件夹；统计只展示当前班级数据。</p>
+
+      <ClassMemberDetailDialog classId={classId} userId={selectedMember?.userId ?? 0} memberName={selectedMember?.name ?? ""} open={Boolean(selectedMember)} onOpenChange={(open) => { if (!open) setSelectedMember(null); }} />
     </section>
   );
 }
