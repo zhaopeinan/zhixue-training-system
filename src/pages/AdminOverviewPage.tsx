@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { Activity, ArrowRight, AudioLines, BookOpenCheck, BookOpenText, CheckCircle2, Clapperboard, ClipboardList, FileText, Layers3, Plus, SearchCheck, UsersRound } from "lucide-react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
@@ -20,8 +21,23 @@ const caseTypeLabels = {
   custom_skill_expert: "Skill 综合项目",
 };
 
+const compareSortOptions = [
+  { key: "completion", label: "提交率" },
+  { key: "pending", label: "待复核" },
+  { key: "members", label: "成员数" },
+  { key: "name", label: "名称" },
+] as const;
+
 export default function AdminOverviewPage() {
   const query = trpc.admin.overview.useQuery(undefined, { refetchInterval: 30_000 });
+  const [compareSort, setCompareSort] = useState<(typeof compareSortOptions)[number]["key"]>("completion");
+  const classesData = useMemo(() => query.data?.classes ?? [], [query.data?.classes]);
+  const sortedClasses = useMemo(() => [...classesData].sort((first, second) => {
+    if (compareSort === "pending") return second.pendingReviewCount - first.pendingReviewCount || second.completionRate - first.completionRate;
+    if (compareSort === "members") return second.memberCount - first.memberCount || second.completionRate - first.completionRate;
+    if (compareSort === "name") return first.name.localeCompare(second.name, "zh-CN");
+    return second.completionRate - first.completionRate || second.memberCount - first.memberCount;
+  }), [classesData, compareSort]);
 
   if (query.isLoading) return <div className="page-container"><div className="h-10 w-56 animate-pulse bg-muted" /><div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-36 animate-pulse rounded-lg border bg-card" />)}</div></div>;
   if (query.isError || !query.data) return <div className="page-container"><div className="mt-10 rounded-lg border border-dashed py-20 text-center"><p className="font-semibold">数据概览加载失败</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "暂无数据"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div></div>;
@@ -99,6 +115,32 @@ export default function AdminOverviewPage() {
           <div className="mt-5 flex items-center gap-2 border-t pt-4 text-xs text-muted-foreground"><FileText className="size-4" />课件与网盘文件共 {stats.materialCount} 份</div>
         </section>
       </div>
+
+      <section className="mt-7 rounded-xl border bg-card p-5 sm:p-6" aria-labelledby="class-compare-heading">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div><h2 id="class-compare-heading" className="text-lg font-bold">班级对比</h2><p className="mt-1 text-xs text-muted-foreground">按提交率、待复核、成员数并排比较所有班级。</p></div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>排序</span>{compareSortOptions.map((option) => <button key={option.key} type="button" aria-pressed={compareSort === option.key} onClick={() => setCompareSort(option.key)} className={`min-h-8 rounded-full border px-2.5 font-medium transition-colors ${compareSort === option.key ? "border-primary bg-secondary text-primary" : "bg-card hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}</div>
+        </div>
+        {classes.length ? <div className="mt-5 overflow-x-auto">
+          <table className="w-full min-w-[920px] text-left text-sm">
+            <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium">班级</th><th className="px-3 py-3 text-right font-medium">成员</th><th className="px-3 py-3 text-right font-medium">开放案例</th><th className="px-3 py-3 font-medium">正式提交率</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium"></th></tr></thead>
+            <tbody className="divide-y">
+              {sortedClasses.map((item) => <tr key={item.id} className="align-middle">
+                <td className="max-w-[240px] px-4 py-3"><div className="flex flex-wrap items-center gap-2"><Link to={`/classes/${item.id}`} className="truncate font-semibold hover:text-primary">{item.name}</Link>{item.status === "archived" && <Badge variant="outline">已归档</Badge>}{item.overdueCaseCount > 0 && <Badge variant="destructive">{item.overdueCaseCount} 已截止</Badge>}</div></td>
+                <td className="px-3 py-3 text-right">{item.memberCount}</td>
+                <td className="px-3 py-3 text-right">{item.activeCaseCount}</td>
+                <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
+                <td className="px-3 py-3 text-right">{item.pendingReviewCount}</td>
+                <td className="px-3 py-3 text-right">{item.reviewedCount}</td>
+                <td className="px-3 py-3 text-right">{item.returnedCount}</td>
+                <td className="px-3 py-3 text-right">{item.draftCount}</td>
+                <td className="px-4 py-3 text-xs text-muted-foreground">{item.lastActivityAt ? formatDate(item.lastActivityAt) : "暂无活动"}</td>
+                <td className="px-4 py-3"><Button asChild variant="ghost" size="sm"><Link to={`/classes/${item.id}?tab=stats`}>统计<ArrowRight /></Link></Button></td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div> : <p className="py-10 text-center text-sm text-muted-foreground">还没有班次，先创建一个班次。</p>}
+      </section>
 
       <section className="mt-7 rounded-xl border bg-card p-5 sm:p-6" aria-labelledby="recent-submissions-heading">
         <div className="flex items-center justify-between"><div><h2 id="recent-submissions-heading" className="text-lg font-bold">最近正式提交</h2><p className="mt-1 text-xs text-muted-foreground">点击记录可进入对应案例复核。</p></div><Badge variant="outline">最近 {recentSubmissions.length} 条</Badge></div>
