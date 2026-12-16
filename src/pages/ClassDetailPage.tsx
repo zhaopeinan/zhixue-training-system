@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Share2, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClassAnnouncements } from "@/components/ClassAnnouncements";
+import { ClassShareDialog } from "@/components/ClassShareDialog";
 import { ClassStats } from "@/components/ClassStats";
 import { ClassCases } from "@/components/ClassCases";
 import { ClassDrive } from "@/components/ClassDrive";
@@ -35,6 +36,7 @@ export default function ClassDetailPage() {
   const [unlockError, setUnlockError] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<MaterialItem | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<MaterialItem | null>(null);
@@ -151,6 +153,7 @@ export default function ClassDetailPage() {
             <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingClass.description || "暂无培训简介"}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {isAdmin && <Button variant="outline" onClick={() => setShareOpen(true)}><Share2 />分享班级</Button>}
             {isAdmin && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />编辑班级</Button>}
             {isAdmin && section === "materials" && <Button onClick={() => setUploadOpen(true)}><Upload />上传课件</Button>}
           </div>
@@ -241,6 +244,7 @@ export default function ClassDetailPage() {
       )}
 
       <PdfUploadDialog classId={classId} open={uploadOpen} onOpenChange={setUploadOpen} />
+      {isAdmin && <ClassShareDialog classId={classId} className={trainingClass.name} open={shareOpen} onOpenChange={setShareOpen} />}
       {isAdmin && <ClassFormDialog open={editOpen} onOpenChange={setEditOpen} trainingClass={trainingClass as EditableClass} />}
 
       <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => { if (!open) setRenameTarget(null); }}>

@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -469,6 +470,26 @@ export const classRouter = createRouter({
         accessPasswordHash: await hashPassword(input.accessPassword),
       }).$returningId();
       return { id };
+    }),
+
+  resetAccessPassword: adminQuery
+    .input(z.object({ classId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const trainingClass = await getAccessibleClass(input.classId, "admin");
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+      let password = "";
+      for (let index = 0; index < 10; index += 1) password += alphabet[randomInt(alphabet.length)];
+      const db = getDb();
+      await db.update(trainingClasses).set({ accessPasswordHash: await hashPassword(password) }).where(eq(trainingClasses.id, trainingClass.id));
+      await db.delete(classAccess).where(eq(classAccess.classId, trainingClass.id));
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "class.reset_access_password",
+        targetType: "class",
+        targetId: trainingClass.id,
+        detail: "重置班级访问密码并撤销全部成员访问",
+      });
+      return { password, revoked: true };
     }),
 
   update: adminQuery
