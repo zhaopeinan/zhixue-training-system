@@ -150,6 +150,11 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
   <a href="docs/screenshots/28-class-stats.png"><img src="docs/screenshots/28-class-stats.png" width="85%" alt="班级统计" /></a>
 </p>
 <p align="center"><sub>管理端 · 单个班级的成员、案例提交率与复核状态</sub></p>
+
+<p align="center">
+  <a href="docs/screenshots/31-class-stats-csv.png"><img src="docs/screenshots/31-class-stats-csv.png" width="85%" alt="班级统计 CSV 导出" /></a>
+</p>
+<p align="center"><sub>管理端 · 班级统计的案例与学员 CSV 导出</sub></p>
 <p align="center">
   <a href="docs/screenshots/19-review-approved.png"><img src="docs/screenshots/19-review-approved.png" width="70%" alt="学员端复核通过并锁定" /></a>
 </p>
@@ -186,7 +191,7 @@ Built with React 19, TypeScript, Vite, Hono, tRPC, Drizzle ORM, MySQL, shadcn/ui
 | 班级网盘 | 按文件夹权限查看、上传、下载、删除自己的文件 | 创建文件夹、配置开放范围、管理全部文件 |
 | 案例实训 | 12 种案例类型，结构化表单或成果文件提交，查看截止日期与复核结果 | 创建/排序/归档案例，设置截止日期，复核通过/退回并填写意见 |
 | 数据概览 | 查看自己的案例进度与提交状态 | 查看班次/案例/用户/提交率、班次进度与最近提交 |
-| 班级统计 | — | 按班级查看成员、案例提交率、待复核/已通过/已退回与学员完成情况 |
+| 班级统计 | — | 按班级查看成员、案例提交率、待复核/已通过/已退回与学员完成情况，支持案例/学员 CSV 导出 |
 | 系统监控 | — | 应用、数据库、存储、内存、磁盘健康检查 |
 | 审计日志 | — | 查看最近 100 条关键管理员操作与操作人 |
 | 账号安全 | 手机号注册/登录、图形验证码、修改密码 | 用户搜索、停用/启用、重置密码 |

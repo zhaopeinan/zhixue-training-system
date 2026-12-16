@@ -1,6 +1,8 @@
-import { BarChart3, CheckCircle2, ClipboardCheck, FileText, FolderOpen, RotateCcw, Users } from "lucide-react";
+import { BarChart3, CheckCircle2, ClipboardCheck, Download, FileText, FolderOpen, RotateCcw, Users } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { buildClassCasesCsv, buildClassMembersCsv, dateStamp } from "@/lib/classStatsCsv";
 import { deadlineInfo } from "@/lib/deadlines";
 import { errorMessage, formatDate, formatDateTime } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
@@ -11,7 +13,7 @@ export function ClassStats({ classId }: { classId: number }) {
   if (query.isLoading) return <div className="space-y-4">{[1, 2, 3].map((item) => <div key={item} className="h-36 animate-pulse rounded-xl border bg-card" />)}</div>;
   if (query.isError || !query.data) return <div className="rounded-xl border border-dashed py-16 text-center"><p className="font-semibold">班级统计加载失败</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "暂无数据"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div>;
 
-  const { summary, cases, members } = query.data;
+  const { class: trainingClass, summary, cases, members } = query.data;
   const cards = [
     { label: "班级成员", value: summary.memberCount, note: summary.disabledMemberCount ? `含 ${summary.disabledMemberCount} 名已停用` : "已解锁本班的学员", icon: Users },
     { label: "正式提交率", value: `${summary.completionRate}%`, note: `${summary.submittedCount} / ${summary.activeCaseCount * summary.memberCount} 个成员-案例`, icon: ClipboardCheck },
@@ -21,6 +23,32 @@ export function ClassStats({ classId }: { classId: number }) {
     { label: "班级资源", value: summary.materialCount + summary.driveFileCount, note: `${summary.materialCount} 份课件 · ${summary.driveFileCount} 个网盘文件`, icon: FileText },
   ];
 
+  function downloadCsv(filename: string, content: string) {
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function safeName(value: string) {
+    return value.replace(/[\\/:*?"<>|]/g, "-");
+  }
+
+  function exportCases() {
+    downloadCsv(`${safeName(trainingClass.name)}-案例统计-${dateStamp()}.csv`, buildClassCasesCsv(cases));
+    toast.success("案例统计已导出");
+  }
+
+  function exportMembers() {
+    downloadCsv(`${safeName(trainingClass.name)}-学员统计-${dateStamp()}.csv`, buildClassMembersCsv(members));
+    toast.success("学员统计已导出");
+  }
+
   return (
     <section aria-labelledby="class-stats-heading" className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -28,7 +56,12 @@ export function ClassStats({ classId }: { classId: number }) {
           <h2 id="class-stats-heading" className="flex items-center gap-2 text-lg font-bold"><BarChart3 className="size-5 text-primary" />班级统计</h2>
           <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">按当前班级汇总成员、案例、提交与复核状态。提交率以开放案例 × 已解锁成员为分母，草稿和已退回不计入正式提交。</p>
         </div>
-        <div className="flex flex-wrap gap-2"><Badge variant="outline">开放案例 {summary.activeCaseCount}</Badge>{summary.overdueCaseCount > 0 && <Badge variant="destructive">{summary.overdueCaseCount} 个案例已截止</Badge>}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">开放案例 {summary.activeCaseCount}</Badge>
+          {summary.overdueCaseCount > 0 && <Badge variant="destructive">{summary.overdueCaseCount} 个案例已截止</Badge>}
+          <Button type="button" variant="outline" size="sm" onClick={exportCases} disabled={!cases.length} aria-label="导出案例统计 CSV"><Download />案例 CSV</Button>
+          <Button type="button" variant="outline" size="sm" onClick={exportMembers} disabled={!members.length} aria-label="导出学员统计 CSV"><Download />学员 CSV</Button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
