@@ -46,7 +46,7 @@ export function ClassAnnouncements({ classId, isAdmin }: { classId: number; isAd
   if (!isAdmin && !query.data?.length) return null;
 
   return (
-    <section className={`mt-5 rounded-xl border p-4 sm:p-5 ${isAdmin ? "bg-card" : "border-blue-200 bg-blue-50/70"}`} aria-labelledby="announcements-heading">
+    <section className={`mt-5 rounded-xl border p-4 print:hidden sm:p-5 ${isAdmin ? "bg-card" : "border-blue-200 bg-blue-50/70"}`} aria-labelledby="announcements-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${isAdmin ? "bg-secondary text-primary" : "bg-blue-100 text-blue-700"}`}><Megaphone className="size-5" aria-hidden="true" /></span>

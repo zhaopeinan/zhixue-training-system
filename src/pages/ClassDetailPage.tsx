@@ -116,7 +116,7 @@ export default function ClassDetailPage() {
   if (!trainingClass.unlocked) {
     return (
       <div className="page-container">
-        <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />返回培训班</Link>
+        <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary print:hidden"><ArrowLeft />返回培训班</Link>
         <div className="mx-auto max-w-md py-14 sm:py-24">
           <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
           <Badge variant="secondary" className="mt-6">{trainingClass.category}</Badge>
@@ -144,7 +144,7 @@ export default function ClassDetailPage() {
 
   return (
     <div className="page-container">
-      <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />全部培训班</Link>
+      <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary print:hidden"><ArrowLeft />全部培训班</Link>
       <header className="mt-5 border-b pb-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-3xl">
@@ -152,7 +152,7 @@ export default function ClassDetailPage() {
             <h1 className="mt-4 text-3xl font-bold tracking-tight">{trainingClass.name}</h1>
             <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingClass.description || "暂无培训简介"}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 print:hidden">
             {isAdmin && <Button variant="outline" onClick={() => setShareOpen(true)}><Share2 />分享班级</Button>}
             {isAdmin && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />编辑班级</Button>}
             {isAdmin && section === "materials" && <Button onClick={() => setUploadOpen(true)}><Upload />上传课件</Button>}
@@ -162,7 +162,7 @@ export default function ClassDetailPage() {
 
       <ClassAnnouncements classId={classId} isAdmin={isAdmin} />
 
-      <div className="mt-7 flex overflow-x-auto border-b" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
+      <div className="mt-7 flex overflow-x-auto border-b print:hidden" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
         <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
         <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
         <button type="button" role="tab" aria-selected={section === "cases"} tabIndex={section === "cases" ? 0 : -1} onClick={() => setSection("cases")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>

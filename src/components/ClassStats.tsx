@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Download, FileText, FolderOpen, RotateCcw, Search, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Download, FileText, FolderOpen, Printer, RotateCcw, Search, Users } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +81,11 @@ export function ClassStats({ classId }: { classId: number }) {
 
   return (
     <section aria-labelledby="class-stats-heading" className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="hidden print:block">
+        <h1 className="text-2xl font-bold">{trainingClass.name} · 班级统计</h1>
+        <p className="mt-1 text-xs text-muted-foreground">生成时间：{new Date().toLocaleString("zh-CN")}</p>
+      </div>
+      <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div>
           <h2 id="class-stats-heading" className="flex items-center gap-2 text-lg font-bold"><BarChart3 className="size-5 text-primary" />班级统计</h2>
           <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">按当前班级汇总成员、案例、提交与复核状态。提交率以开放案例 × 已解锁成员为分母，草稿和已退回不计入正式提交。</p>
@@ -91,6 +95,7 @@ export function ClassStats({ classId }: { classId: number }) {
           {summary.overdueCaseCount > 0 && <Badge variant="destructive">{summary.overdueCaseCount} 个案例已截止</Badge>}
           <Button type="button" variant="outline" size="sm" onClick={exportCases} disabled={!cases.length} aria-label="导出案例统计 CSV"><Download />案例 CSV</Button>
           <Button type="button" variant="outline" size="sm" onClick={exportMembers} disabled={!members.length} aria-label="导出学员统计 CSV"><Download />学员 CSV</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => window.print()} aria-label="打印班级统计报告"><Printer />打印报告</Button>
         </div>
       </div>
 
@@ -130,13 +135,13 @@ export function ClassStats({ classId }: { classId: number }) {
 
       <div className="rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5"><div><h3 className="text-sm font-bold">案例完成情况</h3><p className="mt-1 text-xs text-muted-foreground">{summary.caseCount} 个案例，其中 {summary.archivedCaseCount} 个已归档（归档案例不计入总分母）。</p></div><Badge variant="outline">{summary.startedMemberCount} 名学员已开始</Badge></div>
-        <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+        <div className="flex flex-col gap-2 border-b px-4 py-3 print:hidden sm:flex-row sm:items-center sm:px-5">
           <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input className="form-input pl-9" placeholder="搜索案例标题" value={caseSearch} onChange={(event) => setCaseSearch(event.target.value)} aria-label="搜索案例统计" /></div>
           <div className="flex flex-wrap items-center gap-1.5">{caseFilterOptions.map((option) => <button key={option.key} type="button" aria-pressed={caseFilter === option.key} onClick={() => setCaseFilter(option.key)} className={`min-h-8 rounded-full border px-2.5 text-xs font-medium transition-colors ${caseFilter === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}<span className="ml-auto self-center text-xs text-muted-foreground">显示 {filteredCases.length} / {cases.length}</span></div>
         </div>
         {filteredCases.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">{cases.length ? "没有匹配的案例。" : "这个班级还没有案例。"}</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full min-w-[820px] text-left text-sm print:min-w-0 print:text-[10px]">
               <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">案例</th><th className="px-3 py-3 font-medium">截止</th><th className="px-3 py-3 font-medium">提交率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th></tr></thead>
               <tbody className="divide-y">
                 {filteredCases.map((item) => {
@@ -161,13 +166,13 @@ export function ClassStats({ classId }: { classId: number }) {
 
       <div className="rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5"><div><h3 className="text-sm font-bold">学员完成情况</h3><p className="mt-1 text-xs text-muted-foreground">仅统计已输入班级密码解锁本班的学员；完成率以开放案例数为分母。</p></div><Badge variant="outline">{summary.memberCount} 名成员</Badge></div>
-        <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+        <div className="flex flex-col gap-2 border-b px-4 py-3 print:hidden sm:flex-row sm:items-center sm:px-5">
           <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input className="form-input pl-9" placeholder="搜索学员姓名或账号" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} aria-label="搜索学员统计" /></div>
           <div className="flex flex-wrap items-center gap-1.5">{memberFilterOptions.map((option) => <button key={option.key} type="button" aria-pressed={memberFilter === option.key} onClick={() => setMemberFilter(option.key)} className={`min-h-8 rounded-full border px-2.5 text-xs font-medium transition-colors ${memberFilter === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}<span className="ml-auto self-center text-xs text-muted-foreground">显示 {filteredMembers.length} / {members.length}</span></div>
         </div>
         {filteredMembers.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">{members.length ? "没有匹配的学员。" : "还没有学员解锁本班。"}</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full min-w-[900px] text-left text-sm print:min-w-0 print:text-[10px]">
               <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium">操作</th></tr></thead>
               <tbody className="divide-y">
                 {filteredMembers.map((item) => <tr key={item.userId} className="align-middle">
