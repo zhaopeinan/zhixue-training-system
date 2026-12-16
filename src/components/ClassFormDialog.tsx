@@ -1,16 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { CalendarDays, X } from "lucide-react";
-import { zhCN } from "date-fns/locale";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { TrainingDatePicker } from "@/components/TrainingDatePicker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/format";
-import { dateFromString, formatTrainingDates, trainingDatesFromDates } from "@/lib/trainingDates";
+import { formatTrainingDates } from "@/lib/trainingDates";
 import { trpc } from "@/providers/trpc";
 
 export type EditableClass = {
@@ -48,7 +47,6 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
   }));
   const [dateOpen, setDateOpen] = useState(false);
   const editing = Boolean(trainingClass);
-  const selectedDates = form.trainingDates.map(dateFromString).filter((date): date is Date => Boolean(date));
 
   const onError = (error: unknown) => toast.error(errorMessage(error));
   const create = trpc.classes.create.useMutation({
@@ -121,11 +119,8 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
-                <Calendar mode="multiple" locale={zhCN} selected={selectedDates} onSelect={(dates) => setForm({ ...form, trainingDates: trainingDatesFromDates(dates ?? []) })} />
-                <div className="flex items-center justify-between gap-3 border-t px-3 py-2">
-                  <span className="text-xs text-muted-foreground">已选 {form.trainingDates.length} 天</span>
-                  <div className="flex gap-2"><Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, trainingDates: [] })}>清除</Button><Button type="button" size="sm" onClick={() => setDateOpen(false)}>完成</Button></div>
-                </div>
+                <TrainingDatePicker value={form.trainingDates} onChange={(trainingDates) => setForm({ ...form, trainingDates })} />
+                <div className="flex justify-end border-t px-3 py-2"><Button type="button" size="sm" onClick={() => setDateOpen(false)}>完成</Button></div>
               </PopoverContent>
             </Popover>
             {form.trainingDates.length > 0 ? <div className="mt-2 flex flex-wrap gap-1.5">{form.trainingDates.map((date) => <button key={date} type="button" className="inline-flex min-h-7 items-center gap-1 rounded-full border bg-secondary/40 px-2.5 text-xs text-muted-foreground hover:border-primary/45 hover:text-foreground" onClick={() => setForm({ ...form, trainingDates: form.trainingDates.filter((item) => item !== date) })} aria-label={`移除 ${formatTrainingDates([date])}`}>{formatTrainingDates([date])}<X className="size-3" /></button>)}</div> : <p className="mt-2 text-xs text-muted-foreground">至少选择一天。可以只选一天，也可以选择多个不连续的日期。</p>}

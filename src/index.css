@@ -172,3 +172,16 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* PDF text layer is normally transparent over the canvas. Some PDFs have
+   malformed embedded fonts that PDF.js cannot draw on the canvas; the reader
+   detects those pages and reveals the browser text layer as a fallback. */
+.reader-text-fallback-all .react-pdf__Page__textContent {
+  color: #111827 !important;
+}
+.reader-text-fallback-all .react-pdf__Page__textContent span {
+  color: inherit !important;
+}
+.react-pdf__Page__textContent span.pdf-text-fallback-visible {
+  color: #111827 !important;
+}
