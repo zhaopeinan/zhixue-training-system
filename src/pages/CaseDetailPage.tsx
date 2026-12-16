@@ -29,6 +29,7 @@ export default function CaseDetailPage() {
   const classId = Number(rawClassId);
   const caseId = Number(rawCaseId);
   const validIds = Number.isInteger(classId) && classId > 0 && Number.isInteger(caseId) && caseId > 0;
+  const classCasesPath = `/classes/${classId}?tab=cases`;
   const isAdmin = user?.role === "admin";
   const query = trpc.cases.get.useQuery({ caseId }, { enabled: validIds, retry: false });
   const utils = trpc.useUtils();
@@ -56,7 +57,7 @@ export default function CaseDetailPage() {
   if (!validIds) return <div className="page-container"><Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-primary"><ArrowLeft />返回培训班</Link><p className="mt-10 text-center text-sm text-muted-foreground">案例地址无效</p></div>;
   // 有旧缓存时也必须等本次读取完成，避免空草稿先挂载、真实草稿返回后却无法初始化。
   if (query.isLoading || (query.isFetching && !query.isFetchedAfterMount) || !user) return <div className="page-container"><div className="h-8 w-40 animate-pulse bg-muted" /><div className="mt-10 h-32 animate-pulse rounded-lg border bg-card" /><div className="mt-6 h-96 animate-pulse rounded-lg border bg-card" /></div>;
-  if (query.isError || !query.data) return <div className="page-container"><Link to={`/classes/${classId}`} className="inline-flex min-h-11 items-center gap-2 text-primary"><ArrowLeft />返回班级</Link><div className="py-20 text-center"><p className="font-semibold">无法打开案例</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "案例不存在或已归档"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div></div>;
+  if (query.isError || !query.data) return <div className="page-container"><Link to={classCasesPath} className="inline-flex min-h-11 items-center gap-2 text-primary"><ArrowLeft />返回班级案例</Link><div className="py-20 text-center"><p className="font-semibold">无法打开案例</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "案例不存在或已归档"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div></div>;
 
   const trainingCase = query.data;
   if (isAdmin) return <Navigate to={`/classes/${classId}/cases/${caseId}/submissions`} replace />;
@@ -73,7 +74,7 @@ export default function CaseDetailPage() {
 
   return (
     <div className="page-container">
-      <Link to={`/classes/${classId}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />返回班级</Link>
+      <Link to={classCasesPath} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><ArrowLeft />返回班级案例</Link>
       <header className="mt-5 border-b pb-7">
         <div className="flex items-start gap-4"><span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><CaseIcon className="size-7" aria-hidden="true" /></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{isResearch ? "WorkBuddy 深度调研" : isPpt ? "WorkBuddy PPT 制作" : isVideo ? "WorkBuddy 讲解动画视频" : isMeetingMinutes ? "WorkBuddy 会议纪要" : artifactCaseType ? `WorkBuddy ${workbuddyGuides[artifactCaseType].shortTitle}` : "内置实训案例"}</Badge>{trainingCase.status === "archived" && <Badge variant="outline">已归档</Badge>}{ownSubmission?.status === "submitted" && <Badge variant="secondary"><CheckCircle2 />已正式提交</Badge>}</div><h1 className="mt-3 break-words text-2xl font-bold tracking-tight sm:text-3xl">{formatCaseTitle(trainingCase.title, trainingCase.caseNumber)}</h1><p className="mt-3 max-w-4xl whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingCase.description}</p></div></div>
       </header>

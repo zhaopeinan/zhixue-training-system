@@ -21,7 +21,7 @@ export default function PdfReaderPage() {
   const materialId = Number(rawId);
   const [searchParams] = useSearchParams();
   const classId = Number(searchParams.get("classId"));
-  const backPath = Number.isInteger(classId) && classId > 0 ? `/classes/${classId}` : "/classes";
+  const backPath = Number.isInteger(classId) && classId > 0 ? `/classes/${classId}?tab=materials` : "/classes";
   const navigate = useNavigate();
   const { user } = useCurrentUser();
   const utils = trpc.useUtils();
@@ -271,7 +271,7 @@ export default function PdfReaderPage() {
         <div className="loading-track h-full w-full bg-primary" style={{ transform: `scaleX(${progress})`, opacity: progress >= 1 ? 0 : 1 }} />
       </div>
       <header className="z-20 flex min-h-16 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 sm:px-4">
-        <Button variant="ghost" size="icon" className={controlClass} onClick={() => navigate(backPath)} aria-label="返回培训班"><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon" className={controlClass} onClick={() => navigate(backPath)} aria-label="返回培训课件"><ArrowLeft /></Button>
         <div className="min-w-0 flex-1 px-1">
           <p className="truncate text-sm font-semibold">{fileQuery.data?.fileName ?? "课程资料"}</p>
           <p className="hidden text-xs text-slate-500 sm:block">方向键翻页 · +/- 缩放 · 输入页码跳转</p>
@@ -293,9 +293,9 @@ export default function PdfReaderPage() {
         {fileQuery.isLoading || (fileQuery.data && pdfQuery.isLoading) ? (
           <div className="flex h-full flex-col items-center justify-center" role="status"><p className="text-sm">正在安全加载课件…</p><p className="mt-2 text-xs text-slate-500">文件仅在验证登录和班级授权后读取</p></div>
         ) : fileQuery.isError || !fileQuery.data ? (
-          <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">无法打开课件</p><p className="mt-2 max-w-md text-sm text-slate-500">{fileQuery.error ? errorMessage(fileQuery.error) : "文件地址无效"}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100" onClick={() => fileQuery.refetch()}>重试</Button><Button onClick={() => navigate(backPath)}>返回班级</Button></div></div>
+          <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">无法打开课件</p><p className="mt-2 max-w-md text-sm text-slate-500">{fileQuery.error ? errorMessage(fileQuery.error) : "文件地址无效"}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100" onClick={() => fileQuery.refetch()}>重试</Button><Button onClick={() => navigate(backPath)}>返回培训课件</Button></div></div>
         ) : pdfQuery.isError || !pdfQuery.data ? (
-          <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">课件加载失败</p><p className="mt-2 max-w-md text-sm text-slate-500">{pdfQuery.error ? errorMessage(pdfQuery.error) : "未能读取课件内容"}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100" onClick={() => pdfQuery.refetch()}>重试</Button><Button onClick={() => navigate(backPath)}>返回班级</Button></div></div>
+          <div className="flex h-full flex-col items-center justify-center text-center"><p className="font-semibold">课件加载失败</p><p className="mt-2 max-w-md text-sm text-slate-500">{pdfQuery.error ? errorMessage(pdfQuery.error) : "未能读取课件内容"}</p><div className="mt-5 flex gap-2"><Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100" onClick={() => pdfQuery.refetch()}>重试</Button><Button onClick={() => navigate(backPath)}>返回培训课件</Button></div></div>
         ) : !progressReady ? (
           <div className="flex h-full flex-col items-center justify-center" role="status"><p className="text-sm">正在恢复阅读进度…</p><p className="mt-2 text-xs text-slate-500">从账号中读取上次阅读位置</p></div>
         ) : renderError ? (
