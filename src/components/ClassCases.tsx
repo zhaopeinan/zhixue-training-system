@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Archive, ArrowDown, ArrowRight, ArrowUp, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Clock, Pencil, Plus, Presentation, RotateCcw, SearchCheck } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CaseCreateDialog, type CaseForEdit } from "@/components/CaseCreateDialog";
-import { CaseSubmissionsPanel } from "@/components/CaseSubmissionsPanel";
 import { deadlineInfo } from "@/lib/deadlines";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
@@ -28,31 +27,11 @@ const caseMeta = {
 
 export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: number; isAdmin: boolean; newCaseIds?: number[] }) {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [reviewCaseId, setReviewCaseId] = useState<number | null>(() => Number(searchParams.get("review")) || null);
-  const reviewPanelRef = useRef<HTMLDivElement>(null);
   const utils = trpc.useUtils();
   const query = trpc.cases.list.useQuery({ classId }, { retry: false });
   const [createOpen, setCreateOpen] = useState(false);
   const [editingCase, setEditingCase] = useState<CaseForEdit | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
-  const reviewCase = query.data?.find((item) => item.id === reviewCaseId);
-
-  useEffect(() => {
-    if (!reviewCaseId) return;
-    const frame = window.requestAnimationFrame(() => reviewPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-    return () => window.cancelAnimationFrame(frame);
-  }, [reviewCaseId]);
-
-  function openReview(caseId: number) {
-    setReviewCaseId(caseId);
-    setSearchParams({ tab: "cases", review: String(caseId) });
-  }
-
-  function closeReview() {
-    setReviewCaseId(null);
-    setSearchParams({ tab: "cases" });
-  }
 
   const setStatus = trpc.cases.setStatus.useMutation({
     onMutate: ({ caseId }) => setPendingId(caseId),
@@ -130,14 +109,13 @@ export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: num
                 </div>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setEditingCase(item)}><Pencil />配置案例</Button>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setStatus.mutate({ caseId: item.id, status: item.status === "active" ? "archived" : "active" })}>{item.status === "active" ? <Archive /> : <RotateCcw />}{pendingId === item.id ? "处理中…" : item.status === "active" ? "归档案例" : "恢复案例"}</Button>}
-                <Button type="button" onClick={() => { if (isAdmin) openReview(item.id); else navigate(`/classes/${classId}/cases/${item.id}`); }}>{isAdmin ? "查看提交" : isSubmissionSubmitted(item.submissionStatus) ? meta.submitted : item.submissionStatus === "draft" || item.submissionStatus === "returned" ? meta.continue : meta.start}<ArrowRight /></Button>
+                <Button type="button" onClick={() => { if (isAdmin) navigate(`/classes/${classId}/cases/${item.id}/submissions`); else navigate(`/classes/${classId}/cases/${item.id}`); }}>{isAdmin ? "查看提交" : isSubmissionSubmitted(item.submissionStatus) ? meta.submitted : item.submissionStatus === "draft" || item.submissionStatus === "returned" ? meta.continue : meta.start}<ArrowRight /></Button>
               </div>
             </article>
             );
           })}
         </div>
       )}
-      {isAdmin && reviewCase && <div ref={reviewPanelRef} className="scroll-mt-20"><CaseSubmissionsPanel key={reviewCase.id} caseId={reviewCase.id} caseType={reviewCase.caseType} caseTitle={formatCaseTitle(reviewCase.title, reviewCase.caseNumber)} workbuddyDownloadUrl={reviewCase.workbuddyDownloadUrl} onClose={closeReview} /></div>}
       {isAdmin && createOpen && <CaseCreateDialog classId={classId} open onOpenChange={setCreateOpen} />}
       {isAdmin && editingCase && <CaseCreateDialog key={editingCase.id} classId={classId} open trainingCase={editingCase} onOpenChange={(open) => { if (!open) setEditingCase(null); }} />}
     </section>

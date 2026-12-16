@@ -59,7 +59,7 @@ export default function CaseDetailPage() {
   if (query.isError || !query.data) return <div className="page-container"><Link to={`/classes/${classId}`} className="inline-flex min-h-11 items-center gap-2 text-primary"><ArrowLeft />返回班级</Link><div className="py-20 text-center"><p className="font-semibold">无法打开案例</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "案例不存在或已归档"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重新加载</Button></div></div>;
 
   const trainingCase = query.data;
-  if (isAdmin) return <Navigate to={`/classes/${classId}?tab=cases&review=${caseId}`} replace />;
+  if (isAdmin) return <Navigate to={`/classes/${classId}/cases/${caseId}/submissions`} replace />;
 
   const ownSubmission = trainingCase.submission;
   const deadline = deadlineInfo(trainingCase.dueAt, { locked: isSubmissionLocked(ownSubmission?.status) });

@@ -141,7 +141,7 @@ export default function AdminOverviewPage() {
 
       <section className="mt-7 rounded-xl border bg-card p-5 sm:p-6" aria-labelledby="recent-submissions-heading">
         <div className="flex items-center justify-between"><div><h2 id="recent-submissions-heading" className="text-lg font-bold">最近正式提交</h2><p className="mt-1 text-xs text-muted-foreground">点击记录可进入对应案例复核。</p></div><Badge variant="outline">最近 {recentSubmissions.length} 条</Badge></div>
-        {recentSubmissions.length ? <div className="mt-4 divide-y">{recentSubmissions.map((item) => <Link key={item.submissionId} to={`/classes/${item.classId}?tab=cases&review=${item.caseId}`} className="flex flex-col gap-2 py-4 first:pt-2 last:pb-0 sm:flex-row sm:items-center">
+        {recentSubmissions.length ? <div className="mt-4 divide-y">{recentSubmissions.map((item) => <Link key={item.submissionId} to={`/classes/${item.classId}/cases/${item.caseId}/submissions`} className="flex flex-col gap-2 py-4 first:pt-2 last:pb-0 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{item.userName}<span className="ml-2 font-normal text-muted-foreground">{item.caseTitle}</span></p><p className="mt-1 text-xs text-muted-foreground">{item.className} · {caseTypeLabels[item.caseType]}</p></div><span className="text-xs text-muted-foreground">{item.submittedAt ? formatDate(item.submittedAt) : "已提交"}</span>
         </Link>)}</div> : <p className="py-10 text-center text-sm text-muted-foreground">暂无正式提交记录。</p>}
       </section>

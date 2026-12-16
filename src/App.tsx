@@ -14,6 +14,7 @@ const AdminOverviewPage = lazy(() => import("@/pages/AdminOverviewPage"));
 const AdminCasesPage = lazy(() => import("@/pages/AdminCasesPage"));
 const AdminMonitoringPage = lazy(() => import("@/pages/AdminMonitoringPage"));
 const AdminAuditPage = lazy(() => import("@/pages/AdminAuditPage"));
+const AdminSubmissionsPage = lazy(() => import("@/pages/AdminSubmissionsPage"));
 const PdfReaderPage = lazy(() => import("@/pages/PdfReaderPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
 
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="/classes/:classId" element={<ClassDetailPage />} />
             <Route path="/classes/:classId/cases/:caseId" element={<CaseDetailPage />} />
             <Route element={<RequireAdmin />}>
+              <Route path="/classes/:classId/cases/:caseId/submissions" element={<AdminSubmissionsPage />} />
               <Route path="/admin/overview" element={<AdminOverviewPage />} />
               <Route path="/admin/cases" element={<AdminCasesPage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
