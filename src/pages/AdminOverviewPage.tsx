@@ -52,12 +52,39 @@ export default function AdminOverviewPage() {
 
       <div className="mt-7 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <section className="rounded-xl border bg-card p-5 sm:p-6" aria-labelledby="class-overview-heading">
-          <div className="flex items-center justify-between"><div><h2 id="class-overview-heading" className="text-lg font-bold">班次进度</h2><p className="mt-1 text-xs text-muted-foreground">按班次查看案例和提交数量。</p></div><Button asChild variant="ghost" size="sm"><Link to="/classes">全部班次<ArrowRight /></Link></Button></div>
+          <div className="flex items-center justify-between"><div><h2 id="class-overview-heading" className="text-lg font-bold">班次进度</h2><p className="mt-1 text-xs text-muted-foreground">按班次查看成员、案例、提交率与复核状态。</p></div><Button asChild variant="ghost" size="sm"><Link to="/classes">全部班次<ArrowRight /></Link></Button></div>
           <div className="mt-5 divide-y">
-            {classes.length ? classes.map((item) => <Link key={item.id} to={`/classes/${item.id}`} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold">{item.name}</p>{item.status === "archived" && <Badge variant="outline">已归档</Badge>}</div><p className="mt-1 text-xs text-muted-foreground">{item.activeCaseCount} 个开放案例 · {item.submissionCount} 条填写记录</p></div>
-              <div className="flex items-center gap-3"><div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.submissionCount ? item.submittedCount / item.submissionCount * 100 : 0}%` }} /></div><span className="w-16 text-right text-xs font-semibold text-primary">{item.submittedCount} 人已交</span></div>
-            </Link>) : <p className="py-10 text-center text-sm text-muted-foreground">还没有班次，先创建一个班次。</p>}
+            {classes.length ? classes.map((item) => {
+              const slots = item.activeCaseCount * item.memberCount;
+              const notStarted = Math.max(0, slots - item.submissionCount);
+              return (
+                <article key={item.id} className="py-5 first:pt-0 last:pb-0">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link to={`/classes/${item.id}`} className="truncate text-sm font-semibold hover:text-primary">{item.name}</Link>
+                        {item.status === "archived" && <Badge variant="outline">已归档</Badge>}
+                        {item.overdueCaseCount > 0 && <Badge variant="destructive">{item.overdueCaseCount} 个案例已截止</Badge>}
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">{item.memberCount} 名成员 · {item.activeCaseCount} 个开放案例 · {item.materialCount + item.driveFileCount} 个资源 · {item.lastActivityAt ? `最近活动 ${formatDate(item.lastActivityAt)}` : "暂无案例活动"}</p>
+                    </div>
+                    <Button asChild variant="outline" size="sm"><Link to={`/classes/${item.id}?tab=stats`}>查看班级统计<ArrowRight /></Link></Button>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="rounded-lg bg-secondary/40 p-3">
+                      <p className="text-[11px] text-muted-foreground">正式提交率</p>
+                      <p className="mt-1 text-xl font-bold text-primary">{item.completionRate}%</p>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div>
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">{item.submittedCount} / {slots} 个成员-案例</p>
+                    </div>
+                    <div className="rounded-lg bg-secondary/40 p-3"><p className="text-[11px] text-muted-foreground">待复核</p><p className="mt-1 text-xl font-bold">{item.pendingReviewCount}</p><p className="mt-1.5 text-[11px] text-muted-foreground">已提交等待复核</p></div>
+                    <div className="rounded-lg bg-secondary/40 p-3"><p className="text-[11px] text-muted-foreground">已通过</p><p className="mt-1 text-xl font-bold">{item.reviewedCount}</p><p className="mt-1.5 text-[11px] text-muted-foreground">管理员复核通过</p></div>
+                    <div className="rounded-lg bg-secondary/40 p-3"><p className="text-[11px] text-muted-foreground">已退回</p><p className="mt-1 text-xl font-bold">{item.returnedCount}</p><p className="mt-1.5 text-[11px] text-muted-foreground">待学员修改重提</p></div>
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted-foreground">草稿 {item.draftCount} · 未开始 {notStarted} · {item.startedMemberCount} 名成员已开始</p>
+                </article>
+              );
+            }) : <p className="py-10 text-center text-sm text-muted-foreground">还没有班次，先创建一个班次。</p>}
           </div>
         </section>
 

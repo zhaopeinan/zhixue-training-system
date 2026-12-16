@@ -2,7 +2,7 @@ import { asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { stripCaseNumber } from "@contracts/cases";
-import { auditLogs, caseSubmissions, caseTemplates, driveFiles, materials, sessions, trainingCases, trainingClasses, users } from "@db/schema";
+import { auditLogs, caseSubmissions, caseTemplates, classAccess, driveFiles, driveFolders, materials, sessions, trainingCases, trainingClasses, users } from "@db/schema";
 import fs from "node:fs";
 import os from "node:os";
 import { createRouter } from "./middleware";
@@ -32,13 +32,14 @@ export const adminRouter = createRouter({
 
   overview: adminQuery.query(async () => {
     const db = getDb();
-    const [classRows, caseRows, userRows, submissionRows, materialRows, driveRows, activeSessionRows, recentSubmissions] = await Promise.all([
+    const [classRows, caseRows, userRows, submissionRows, materialRows, driveRows, classAccessRows, activeSessionRows, recentSubmissions] = await Promise.all([
       db.select({ id: trainingClasses.id, name: trainingClasses.name, status: trainingClasses.status }).from(trainingClasses).orderBy(desc(trainingClasses.updatedAt)),
-      db.select({ id: trainingCases.id, classId: trainingCases.classId, caseType: trainingCases.caseType, status: trainingCases.status }).from(trainingCases),
+      db.select({ id: trainingCases.id, classId: trainingCases.classId, caseType: trainingCases.caseType, status: trainingCases.status, dueAt: trainingCases.dueAt }).from(trainingCases),
       db.select({ id: users.id, status: users.status }).from(users),
-      db.select({ id: caseSubmissions.id, caseId: caseSubmissions.caseId, status: caseSubmissions.status }).from(caseSubmissions),
-      db.select({ id: materials.id }).from(materials),
-      db.select({ id: driveFiles.id }).from(driveFiles),
+      db.select({ id: caseSubmissions.id, caseId: caseSubmissions.caseId, userId: caseSubmissions.userId, status: caseSubmissions.status, updatedAt: caseSubmissions.updatedAt }).from(caseSubmissions),
+      db.select({ id: materials.id, classId: materials.classId }).from(materials),
+      db.select({ id: driveFiles.id, classId: driveFolders.classId }).from(driveFiles).innerJoin(driveFolders, eq(driveFiles.folderId, driveFolders.id)),
+      db.select({ classId: classAccess.classId, userId: classAccess.userId }).from(classAccess),
       db.select({ id: sessions.id }).from(sessions).where(gt(sessions.expiresAt, new Date())),
       db.select({
         submissionId: caseSubmissions.id,
@@ -87,14 +88,33 @@ export const adminRouter = createRouter({
       },
       classes: classRows.map((item) => {
         const cases = caseRows.filter((entry) => entry.classId === item.id);
-        const caseIds = new Set(cases.map((entry) => entry.id));
-        const submissions = submissionRows.filter((entry) => caseIds.has(entry.caseId));
+        const activeCases = cases.filter((entry) => entry.status === "active");
+        const activeCaseIds = new Set(activeCases.map((entry) => entry.id));
+        const submissions = submissionRows.filter((entry) => activeCaseIds.has(entry.caseId));
+        const memberIds = new Set(classAccessRows.filter((entry) => entry.classId === item.id).map((entry) => entry.userId));
+        const materialCount = materialRows.filter((entry) => entry.classId === item.id).length;
+        const driveFileCount = driveRows.filter((entry) => entry.classId === item.id).length;
+        const submittedCount = submissions.filter((entry) => entry.status === "submitted" || entry.status === "reviewed").length;
+        const memberCaseSlots = activeCases.length * memberIds.size;
+        const now = new Date();
+        const lastActivityAt = submissions.reduce<Date | null>((latest, entry) => !latest || entry.updatedAt > latest ? entry.updatedAt : latest, null);
         return {
           ...item,
+          memberCount: memberIds.size,
+          startedMemberCount: new Set(submissions.map((entry) => entry.userId)).size,
           caseCount: cases.length,
-          activeCaseCount: cases.filter((entry) => entry.status === "active").length,
+          activeCaseCount: activeCases.length,
+          materialCount,
+          driveFileCount,
           submissionCount: submissions.length,
-          submittedCount: submissions.filter((entry) => entry.status === "submitted" || entry.status === "reviewed").length,
+          submittedCount,
+          pendingReviewCount: submissions.filter((entry) => entry.status === "submitted").length,
+          reviewedCount: submissions.filter((entry) => entry.status === "reviewed").length,
+          returnedCount: submissions.filter((entry) => entry.status === "returned").length,
+          draftCount: submissions.filter((entry) => entry.status === "draft").length,
+          completionRate: memberCaseSlots ? Math.round(submittedCount / memberCaseSlots * 100) : 0,
+          overdueCaseCount: activeCases.filter((entry) => entry.dueAt && entry.dueAt.getTime() < now.getTime()).length,
+          lastActivityAt,
         };
       }),
       recentSubmissions,
