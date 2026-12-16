@@ -3,18 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage, formatDate, formatDateTime } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
+import { isSubmissionSubmitted, type SubmissionStatus } from "@contracts/cases";
 
-const statusLabels: Record<string, string> = {
-  draft: "草稿",
-  submitted: "待复核",
-  reviewed: "已通过",
-  returned: "已退回",
-};
-
-function statusVariant(status: string | undefined) {
-  if (status === "reviewed" || status === "submitted") return "secondary" as const;
-  if (status === "returned") return "destructive" as const;
-  return "outline" as const;
+function statusVariant(status: SubmissionStatus | null | undefined) {
+  return isSubmissionSubmitted(status) ? "secondary" as const : "outline" as const;
 }
 
 export function ClassMemberDetailDialog({ classId, userId, memberName, open, onOpenChange }: {
@@ -52,7 +44,7 @@ export function ClassMemberDetailDialog({ classId, userId, memberName, open, onO
             <div className="divide-y rounded-lg border bg-card">
               {data.cases.length === 0 ? <p className="px-4 py-10 text-center text-sm text-muted-foreground">这个班级还没有案例。</p> : data.cases.map((item) => {
                 const status = item.submission?.status;
-                const label = status ? statusLabels[status] ?? status : "未开始";
+                const label = isSubmissionSubmitted(status) ? "已提交" : "未提交";
                 return (
                   <article key={item.id} className="p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -63,8 +55,8 @@ export function ClassMemberDetailDialog({ classId, userId, memberName, open, onO
                       <span className="text-xs font-semibold text-primary">{item.submission?.progress ?? 0}%</span>
                     </div>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.submission?.progress ?? 0}%` }} /></div>
-                    {item.submission?.submittedAt && <p className="mt-2 text-[11px] text-muted-foreground">正式提交于 {formatDateTime(item.submission.submittedAt)}{item.submission.reviewedAt ? ` · 复核于 ${formatDateTime(item.submission.reviewedAt)}` : ""}</p>}
-                    {item.submission?.reviewComment && <p className={`mt-2 rounded-md px-3 py-2 text-xs leading-5 ${status === "returned" ? "bg-amber-50 text-amber-950" : "bg-secondary/40 text-muted-foreground"}`}>复核意见：{item.submission.reviewComment}</p>}
+                    {item.submission?.submittedAt && <p className="mt-2 text-[11px] text-muted-foreground">提交于 {formatDateTime(item.submission.submittedAt)}{item.submission.reviewedAt ? ` · 管理员确认于 ${formatDateTime(item.submission.reviewedAt)}` : ""}</p>}
+                    {item.submission?.reviewComment && <p className="mt-2 rounded-md bg-secondary/40 px-3 py-2 text-xs leading-5 text-muted-foreground">管理员意见：{item.submission.reviewComment}</p>}
                   </article>
                 );
               })}

@@ -1,13 +1,11 @@
 export type ActivityTrendRow = {
   submittedAt: Date | null;
-  reviewedAt: Date | null;
 };
 
 export type ActivityTrendPoint = {
   date: string;
   label: string;
   submissions: number;
-  reviews: number;
 };
 
 function dayKey(date: Date) {
@@ -28,17 +26,12 @@ export function buildActivityTrend(
     const date = new Date(today);
     date.setDate(today.getDate() - index);
     const key = dayKey(date);
-    buckets.set(key, { date: key, label: `${date.getMonth() + 1}/${date.getDate()}`, submissions: 0, reviews: 0 });
+    buckets.set(key, { date: key, label: `${date.getMonth() + 1}/${date.getDate()}`, submissions: 0 });
   }
   for (const row of rows) {
-    if (row.submittedAt) {
-      const bucket = buckets.get(dayKey(row.submittedAt));
-      if (bucket) bucket.submissions += 1;
-    }
-    if (row.reviewedAt) {
-      const bucket = buckets.get(dayKey(row.reviewedAt));
-      if (bucket) bucket.reviews += 1;
-    }
+    if (!row.submittedAt) continue;
+    const bucket = buckets.get(dayKey(row.submittedAt));
+    if (bucket) bucket.submissions += 1;
   }
   return [...buckets.values()];
 }

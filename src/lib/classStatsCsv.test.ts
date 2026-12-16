@@ -10,16 +10,12 @@ describe("class stats CSV", () => {
         dueAt: new Date(2026, 11, 17, 23, 59),
         completionRate: 50,
         submittedCount: 2,
-        pendingReviewCount: 1,
-        reviewedCount: 1,
-        returnedCount: 0,
-        draftCount: 1,
-        notStartedCount: 1,
+        notSubmittedCount: 2,
         memberCount: 4,
       },
     ]);
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain('"案例","状态","截止日期","提交率"');
+    expect(csv).toContain('"案例","状态","截止日期","提交率","已提交","未提交","成员数"');
     expect(csv).toContain('"深度调研, 最终版"');
     expect(csv).toContain('"2026-12-17"');
     expect(csv).toContain('"50%"');
@@ -33,15 +29,11 @@ describe("class stats CSV", () => {
         userStatus: "disabled",
         completionRate: 100,
         submittedCount: 3,
-        pendingReviewCount: 0,
-        reviewedCount: 3,
-        returnedCount: 0,
-        draftCount: 0,
-        notStartedCount: 0,
+        notSubmittedCount: 0,
         lastActivityAt: new Date(2026, 11, 16, 9, 5),
       },
     ]);
-    expect(csv).toContain('"姓名","账号","状态","完成率"');
+    expect(csv).toContain('"姓名","账号","状态","完成率","已提交","未提交","最近活动"');
     expect(csv).toContain('"王五","wangwu","已停用","100%"');
     expect(csv).toContain('"2026-12-16 09:05"');
   });

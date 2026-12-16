@@ -4,11 +4,7 @@ export type ClassCaseCsvRow = {
   dueAt: Date | string | null;
   completionRate: number;
   submittedCount: number;
-  pendingReviewCount: number;
-  reviewedCount: number;
-  returnedCount: number;
-  draftCount: number;
-  notStartedCount: number;
+  notSubmittedCount: number;
   memberCount: number;
 };
 
@@ -18,11 +14,7 @@ export type ClassMemberCsvRow = {
   userStatus: "active" | "disabled";
   completionRate: number;
   submittedCount: number;
-  pendingReviewCount: number;
-  reviewedCount: number;
-  returnedCount: number;
-  draftCount: number;
-  notStartedCount: number;
+  notSubmittedCount: number;
   lastActivityAt: Date | string | null;
 };
 
@@ -50,7 +42,7 @@ function localDateTime(value: Date | string | null) {
 }
 
 export function buildClassCasesCsv(rows: ClassCaseCsvRow[]) {
-  const header = ["案例", "状态", "截止日期", "提交率", "已提交", "待复核", "已通过", "已退回", "草稿", "未开始", "成员数"];
+  const header = ["案例", "状态", "截止日期", "提交率", "已提交", "未提交", "成员数"];
   const lines = [header.map(csvCell).join(",")];
   for (const row of rows) {
     lines.push([
@@ -59,11 +51,7 @@ export function buildClassCasesCsv(rows: ClassCaseCsvRow[]) {
       localDate(row.dueAt),
       `${row.completionRate}%`,
       row.submittedCount,
-      row.pendingReviewCount,
-      row.reviewedCount,
-      row.returnedCount,
-      row.draftCount,
-      row.notStartedCount,
+      row.notSubmittedCount,
       row.memberCount,
     ].map(csvCell).join(","));
   }
@@ -71,7 +59,7 @@ export function buildClassCasesCsv(rows: ClassCaseCsvRow[]) {
 }
 
 export function buildClassMembersCsv(rows: ClassMemberCsvRow[]) {
-  const header = ["姓名", "账号", "状态", "完成率", "已提交", "待复核", "已通过", "已退回", "草稿", "未开始", "最近活动"];
+  const header = ["姓名", "账号", "状态", "完成率", "已提交", "未提交", "最近活动"];
   const lines = [header.map(csvCell).join(",")];
   for (const row of rows) {
     lines.push([
@@ -80,11 +68,7 @@ export function buildClassMembersCsv(rows: ClassMemberCsvRow[]) {
       row.userStatus === "active" ? "正常" : "已停用",
       `${row.completionRate}%`,
       row.submittedCount,
-      row.pendingReviewCount,
-      row.reviewedCount,
-      row.returnedCount,
-      row.draftCount,
-      row.notStartedCount,
+      row.notSubmittedCount,
       localDateTime(row.lastActivityAt),
     ].map(csvCell).join(","));
   }

@@ -3,10 +3,19 @@ const chineseDigits = ["零", "一", "二", "三", "四", "五", "六", "七", "
 export const submissionStatuses = ["draft", "submitted", "reviewed", "returned"] as const;
 export type SubmissionStatus = (typeof submissionStatuses)[number];
 
-// A submitted assignment is locked while it waits for review, and stays locked
-// after approval. A returned assignment is editable again.
-export function isSubmissionLocked(status: SubmissionStatus | null | undefined) {
+// The case itself is binary: submitted or not submitted. Review outcomes are
+// metadata layered on top of a submission; a returned case is editable and
+// therefore counts as not submitted again.
+export function isSubmissionSubmitted(status: SubmissionStatus | null | undefined) {
   return status === "submitted" || status === "reviewed";
+}
+
+export function isSubmissionLocked(status: SubmissionStatus | null | undefined) {
+  return isSubmissionSubmitted(status);
+}
+
+export function submissionDisplayLabel(status: SubmissionStatus | null | undefined) {
+  return isSubmissionSubmitted(status) ? "已提交" : "未提交";
 }
 
 export function stripCaseNumber(title: string) {

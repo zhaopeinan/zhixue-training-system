@@ -69,9 +69,9 @@ export const classRouter = createRouter({
     const caseCountByClass = new Map<number, number>();
     for (const row of caseRows) caseCountByClass.set(row.classId, (caseCountByClass.get(row.classId) ?? 0) + 1);
 
-    type Progress = { submitted: number; pendingReview: number; reviewed: number; returned: number; drafts: number; latestDraftId: number | null; latestDraftTitle: string | null; lastActivityAt: Date | null };
+    type Progress = { submitted: number; drafts: number; latestDraftId: number | null; latestDraftTitle: string | null; lastActivityAt: Date | null };
     const progressByClass = new Map<number, Progress>();
-    const emptyProgress = (): Progress => ({ submitted: 0, pendingReview: 0, reviewed: 0, returned: 0, drafts: 0, latestDraftId: null, latestDraftTitle: null, lastActivityAt: null });
+    const emptyProgress = (): Progress => ({ submitted: 0, drafts: 0, latestDraftId: null, latestDraftTitle: null, lastActivityAt: null });
 
     if (ctx.user.role === "admin") {
       // Admin cards show submission totals for the class, not personal progress.
@@ -90,10 +90,7 @@ export const classRouter = createRouter({
         const current = progressByClass.get(row.classId) ?? emptyProgress();
         const count = Number(row.count);
         if (row.status === "submitted" || row.status === "reviewed") current.submitted += count;
-        if (row.status === "submitted") current.pendingReview += count;
-        if (row.status === "reviewed") current.reviewed += count;
-        if (row.status === "returned") current.returned += count;
-        if (row.status === "draft") current.drafts += count;
+        else current.drafts += count;
         const activity = toUtcDate(row.lastActivityAt);
         if (activity && (!current.lastActivityAt || activity > current.lastActivityAt)) current.lastActivityAt = activity;
         progressByClass.set(row.classId, current);
@@ -114,11 +111,8 @@ export const classRouter = createRouter({
         const current = progressByClass.get(row.classId) ?? emptyProgress();
         if (row.status === "submitted" || row.status === "reviewed") {
           current.submitted += 1;
-          if (row.status === "submitted") current.pendingReview += 1;
-          if (row.status === "reviewed") current.reviewed += 1;
         } else {
           current.drafts += 1;
-          if (row.status === "returned") current.returned += 1;
           if (!current.lastActivityAt || row.updatedAt > current.lastActivityAt) {
             current.latestDraftId = row.caseId;
             current.latestDraftTitle = row.title;
@@ -142,11 +136,8 @@ export const classRouter = createRouter({
         unlocked: ctx.user.role === "admin" || unlocked.has(row.id),
         caseCount,
         submittedCaseCount,
-        pendingReviewCount: progress?.pendingReview ?? 0,
-        reviewedCount: progress?.reviewed ?? 0,
-        returnedCount: progress?.returned ?? 0,
+        notSubmittedCount: Math.max(0, memberCount * caseCount - submittedCaseCount),
         completionRate: memberCount * caseCount ? Math.round(submittedCaseCount / (memberCount * caseCount) * 100) : 0,
-        draftCaseCount: progress?.drafts ?? 0,
         // Only a student has a personal "continue" target. Prefer the most
         // recently touched draft; fall back to the access time for display.
         continueCaseId: ctx.user.role === "user" ? progress?.latestDraftId ?? null : null,
@@ -250,7 +241,6 @@ export const classRouter = createRouter({
           status: caseSubmissions.status,
           updatedAt: caseSubmissions.updatedAt,
           submittedAt: caseSubmissions.submittedAt,
-          reviewedAt: caseSubmissions.reviewedAt,
         }).from(caseSubmissions)
           .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
           .where(eq(trainingCases.classId, input.classId)),

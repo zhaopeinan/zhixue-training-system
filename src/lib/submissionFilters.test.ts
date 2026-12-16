@@ -10,18 +10,15 @@ const rows: Array<SubmissionFilterItem & { id: string }> = [
 ];
 
 describe("submissionCounts", () => {
-  it("counts every review state", () => {
-    expect(submissionCounts(rows)).toEqual({ all: 5, submitted: 1, reviewed: 1, returned: 1, inProgress: 1, notStarted: 1 });
+  it("counts submitted and not submitted", () => {
+    expect(submissionCounts(rows)).toEqual({ all: 5, submitted: 2, notSubmitted: 3 });
   });
 });
 
 describe("filterSubmissions", () => {
-  it("filters by review status", () => {
-    expect(filterSubmissions(rows, { filter: "submitted", search: "" }).map((item) => item.id)).toEqual(["submitted"]);
-    expect(filterSubmissions(rows, { filter: "reviewed", search: "" }).map((item) => item.id)).toEqual(["reviewed"]);
-    expect(filterSubmissions(rows, { filter: "returned", search: "" }).map((item) => item.id)).toEqual(["returned"]);
-    expect(filterSubmissions(rows, { filter: "inProgress", search: "" }).map((item) => item.id)).toEqual(["draft"]);
-    expect(filterSubmissions(rows, { filter: "notStarted", search: "" }).map((item) => item.id)).toEqual(["none"]);
+  it("filters by binary submission status", () => {
+    expect(filterSubmissions(rows, { filter: "submitted", search: "" }).map((item) => item.id)).toEqual(["submitted", "reviewed"]);
+    expect(filterSubmissions(rows, { filter: "notSubmitted", search: "" }).map((item) => item.id)).toEqual(["draft", "returned", "none"]);
   });
 
   it("searches name, username and phone", () => {
@@ -36,31 +33,29 @@ describe("filterSubmissions", () => {
 });
 
 describe("submissionStatusLabel", () => {
-  it("labels review states and uses the caller's draft label", () => {
-    expect(submissionStatusLabel("submitted")).toBe("待复核");
-    expect(submissionStatusLabel("reviewed")).toBe("已通过");
-    expect(submissionStatusLabel("returned")).toBe("已退回");
-    expect(submissionStatusLabel("draft")).toBe("草稿");
-    expect(submissionStatusLabel("draft", "进行中")).toBe("进行中");
-    expect(submissionStatusLabel(null)).toBe("未开始");
+  it("labels every stored status as submitted or not submitted", () => {
+    expect(submissionStatusLabel("submitted")).toBe("已提交");
+    expect(submissionStatusLabel("reviewed")).toBe("已提交");
+    expect(submissionStatusLabel("returned")).toBe("未提交");
+    expect(submissionStatusLabel("draft")).toBe("未提交");
+    expect(submissionStatusLabel(null)).toBe("未提交");
   });
 });
 
 describe("buildSubmissionsCsv", () => {
-  it("includes a BOM, header and escaped values", () => {
-    const csv = buildSubmissionsCsv(rows, { draftLabel: "进行中" });
+  it("includes a BOM, header and binary status", () => {
+    const csv = buildSubmissionsCsv(rows);
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain('"姓名","账号","手机号","状态","进度","正式提交时间","最近保存时间"');
     expect(csv).toContain('"王五,测试"');
-    expect(csv).toContain('"进行中"');
-    expect(csv).toContain('"已通过"');
-    expect(csv).toContain('"已退回"');
+    expect(csv).toContain('"未提交"');
+    expect(csv).toContain('"已提交"');
     expect(csv).toContain('"100%"');
   });
 
   it("leaves missing timestamps empty", () => {
     const none = rows.find((item) => item.id === "none")!;
     const csv = buildSubmissionsCsv([none]);
-    expect(csv).toContain('"赵六","zhaoliu","","未开始","0%","",""');
+    expect(csv).toContain('"赵六","zhaoliu","","未提交","0%","",""');
   });
 });

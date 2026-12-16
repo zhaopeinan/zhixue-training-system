@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage, formatDate } from "@/lib/format";
-import { buildSubmissionsCsv, filterSubmissions, submissionCounts, submissionStatusLabel, type SubmissionFilter } from "@/lib/submissionFilters";
+import { buildSubmissionsCsv, filterSubmissions, isSubmittedStatus, submissionCounts, submissionStatusLabel, type SubmissionFilter } from "@/lib/submissionFilters";
 import { trpc } from "@/providers/trpc";
 import type { DeepResearchData } from "@contracts/deepResearch";
 import type { MeetingMinutesData } from "@contracts/meetingMinutes";
@@ -57,24 +57,19 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
   const isArtifact = isWorkbuddyArtifactCase(caseType);
   const activityLabel = isArtifact ? workbuddyGuides[caseType].shortTitle : isResearch ? "调研" : isPpt ? "PPT 制作" : isVideo ? "视频制作" : isMeetingMinutes ? "纪要整理" : "填写";
   const resultLabel = isArtifact ? workbuddyGuides[caseType].resultNoun : isResearch ? "调研成果" : isPpt ? "PPT 成果" : isVideo ? "视频成果" : isMeetingMinutes ? "会议纪要" : "表单";
-  const fileCase = isResearch || isPpt || isVideo || isMeetingMinutes || isArtifact;
   const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);
   const counts = useMemo(() => submissionCounts(submissions), [submissions]);
   const filtered = useMemo(() => filterSubmissions(submissions, { filter, search }), [submissions, filter, search]);
-  const draftLabel = fileCase ? "进行中" : "草稿";
   const hasFilter = filter !== "all" || search.trim().length > 0;
   const filterOptions: Array<{ key: SubmissionFilter; label: string; count: number }> = [
     { key: "all", label: "全部", count: counts.all },
-    { key: "submitted", label: "待复核", count: counts.submitted },
-    { key: "reviewed", label: "已通过", count: counts.reviewed },
-    { key: "returned", label: "已退回", count: counts.returned },
-    { key: "inProgress", label: draftLabel, count: counts.inProgress },
-    { key: "notStarted", label: "未开始", count: counts.notStarted },
+    { key: "submitted", label: "已提交", count: counts.submitted },
+    { key: "notSubmitted", label: "未提交", count: counts.notSubmitted },
   ];
 
   function exportCsv() {
     if (!filtered.length) return;
-    const csv = buildSubmissionsCsv(filtered, { draftLabel });
+    const csv = buildSubmissionsCsv(filtered);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -125,7 +120,7 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
       {submissionsQuery.isLoading ? <div className="mt-5 h-52 animate-pulse rounded-lg border bg-card" /> : submissionsQuery.isError ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center"><p className="text-sm font-semibold">学员进度加载失败</p><p className="mt-2 text-xs text-muted-foreground">{errorMessage(submissionsQuery.error)}</p><Button className="mt-4" variant="outline" onClick={() => submissionsQuery.refetch()}>重试</Button></div> : !submissions.length ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center text-sm text-muted-foreground">当前没有已解锁本班的学员</div> : !filtered.length ? <div className="mt-5 rounded-lg border border-dashed py-14 text-center"><p className="text-sm font-semibold">没有找到匹配的学员</p><p className="mt-2 text-xs text-muted-foreground">试试其他关键词，或清除筛选条件。</p><Button className="mt-4" variant="outline" onClick={() => { setFilter("all"); setSearch(""); }}>清除筛选</Button></div> : <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-5">
         {filtered.map((item) => <article key={item.userId} className="flex min-w-0 flex-col gap-4 py-5 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{item.name}</h3><span className="text-xs text-muted-foreground">@{item.username}</span>{item.userStatus !== "active" && <Badge variant="outline">已停用</Badge>}<Badge variant={item.status === "submitted" || item.status === "reviewed" ? "secondary" : item.status === "returned" ? "destructive" : "outline"}>{submissionStatusLabel(item.status, draftLabel)}</Badge></div>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{item.name}</h3><span className="text-xs text-muted-foreground">@{item.username}</span>{item.userStatus !== "active" && <Badge variant="outline">已停用</Badge>}<Badge variant={isSubmittedStatus(item.status) ? "secondary" : "outline"}>{submissionStatusLabel(item.status)}</Badge></div>
             <div className="mt-3 flex items-center gap-3"><div className="h-1.5 max-w-52 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.progress ?? 0}%` }} /></div><span className="text-xs font-semibold text-primary">{item.progress ?? 0}%</span></div>
             <p className="mt-2 text-xs text-muted-foreground">{item.submittedAt ? `正式提交：${formatDate(item.submittedAt)}` : item.updatedAt ? `最近保存：${formatDate(item.updatedAt)}` : "尚无填写记录"}</p>
             {item.reviewComment && <p className="mt-1 text-xs leading-5 text-muted-foreground">复核意见：{item.reviewComment}</p>}
@@ -140,7 +135,7 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
       {selectedSubmissionId && <div className="mt-10 border-t pt-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="text-lg font-bold">学员{resultLabel}详情</h3><p className="mt-1 text-xs text-muted-foreground">管理员只读视图，不可代学员修改、运行或提交。</p></div><Button variant="ghost" onClick={() => setSelectedSubmissionId(null)}>收起详情</Button></div>
         {detailQuery.isLoading ? <div className="mt-5 h-96 animate-pulse rounded-lg border bg-card" /> : detailQuery.isError || !detailQuery.data ? <div className="mt-5 rounded-lg border border-dashed py-12 text-center"><p className="text-sm font-semibold">学员详情加载失败</p><p className="mt-2 text-xs text-muted-foreground">{detailQuery.error ? errorMessage(detailQuery.error) : "记录不存在"}</p><Button className="mt-4" variant="outline" onClick={() => detailQuery.refetch()}>重试</Button></div> : <div className="mt-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-4 text-sm"><span className="font-bold">{detailQuery.data.userName}</span><span className="text-xs text-muted-foreground">@{detailQuery.data.username}</span><Badge variant={detailQuery.data.status === "submitted" || detailQuery.data.status === "reviewed" ? "secondary" : detailQuery.data.status === "returned" ? "destructive" : "outline"}>{submissionStatusLabel(detailQuery.data.status, draftLabel)}</Badge></div>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-4 text-sm"><span className="font-bold">{detailQuery.data.userName}</span><span className="text-xs text-muted-foreground">@{detailQuery.data.username}</span><Badge variant={isSubmittedStatus(detailQuery.data.status) ? "secondary" : "outline"}>{submissionStatusLabel(detailQuery.data.status)}</Badge></div>
           {detailQuery.data.caseType === "deep_research" ? <DeepResearchForm key={detailQuery.data.id} caseId={detailQuery.data.caseId} workbuddyDownloadUrl={workbuddyDownloadUrl} submissionId={detailQuery.data.id} initialData={detailQuery.data.data as DeepResearchData} status={detailQuery.data.status} reviewComment={detailQuery.data.reviewComment} readOnly /> : detailQuery.data.caseType === "ppt_generation" ? <PptGenerationForm key={detailQuery.data.id} caseId={detailQuery.data.caseId} workbuddyDownloadUrl={workbuddyDownloadUrl} submissionId={detailQuery.data.id} initialData={detailQuery.data.data as PptGenerationData} status={detailQuery.data.status} reviewComment={detailQuery.data.reviewComment} readOnly /> : detailQuery.data.caseType === "video_animation" ? <VideoAnimationForm key={detailQuery.data.id} caseId={detailQuery.data.caseId} workbuddyDownloadUrl={workbuddyDownloadUrl} submissionId={detailQuery.data.id} initialData={detailQuery.data.data as VideoAnimationData} status={detailQuery.data.status} reviewComment={detailQuery.data.reviewComment} readOnly /> : detailQuery.data.caseType === "meeting_minutes" ? <MeetingMinutesForm key={detailQuery.data.id} caseId={detailQuery.data.caseId} workbuddyDownloadUrl={workbuddyDownloadUrl} submissionId={detailQuery.data.id} initialData={detailQuery.data.data as MeetingMinutesData} status={detailQuery.data.status} reviewComment={detailQuery.data.reviewComment} readOnly /> : isWorkbuddyArtifactCase(detailQuery.data.caseType) ? <WorkbuddyArtifactForm key={detailQuery.data.id} caseId={detailQuery.data.caseId} caseType={detailQuery.data.caseType} workbuddyDownloadUrl={workbuddyDownloadUrl} submissionId={detailQuery.data.id} initialData={detailQuery.data.data as WorkbuddyArtifactData} status={detailQuery.data.status} reviewComment={detailQuery.data.reviewComment} readOnly /> : <TitleEvaluationForm key={detailQuery.data.id} initialData={detailQuery.data.data as TitleEvaluationData} status={detailQuery.data.status} reviewComment={detailQuery.data.reviewComment} readOnly />}
         </div>}
       </div>}

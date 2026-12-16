@@ -1,5 +1,5 @@
 export type ClassCaseFilter = "all" | "active" | "archived";
-export type ClassMemberFilter = "all" | "notStarted" | "returned" | "inactive" | "disabled";
+export type ClassMemberFilter = "all" | "notSubmitted" | "inactive" | "disabled";
 
 type CaseLike = {
   title: string;
@@ -7,7 +7,7 @@ type CaseLike = {
   dueAt: Date | string | null;
   completionRate: number;
   memberCount: number;
-  notStartedCount: number;
+  notSubmittedCount: number;
 };
 
 type MemberLike = {
@@ -15,8 +15,7 @@ type MemberLike = {
   name: string;
   username: string;
   userStatus: "active" | "disabled";
-  notStartedCount: number;
-  returnedCount: number;
+  notSubmittedCount: number;
   lastActivityAt: Date | string | null;
 };
 
@@ -54,8 +53,7 @@ export function filterStatsMembers<T extends MemberLike>(
   return rows.filter((row) => {
     if (search && !`${row.name} ${row.username}`.toLowerCase().includes(search)) return false;
     if (options.filter === "disabled") return row.userStatus !== "active";
-    if (options.filter === "returned") return row.returnedCount > 0;
-    if (options.filter === "notStarted") return row.notStartedCount > 0;
+    if (options.filter === "notSubmitted") return row.notSubmittedCount > 0;
     if (options.filter === "inactive") {
       const activity = dateValue(row.lastActivityAt);
       return !activity || now.getTime() - activity.getTime() > 7 * 24 * 60 * 60 * 1000;
@@ -80,21 +78,14 @@ export function buildAttentionItems(
     if (due && due.getTime() < now.getTime()) {
       items.push({ key: `case-overdue-${item.title}`, kind: "case", label: item.title, detail: "已过截止日期", severity: "danger" });
     } else if (item.memberCount > 0 && item.completionRate < 50) {
-      items.push({ key: `case-rate-${item.title}`, kind: "case", label: item.title, detail: `正式提交率 ${item.completionRate}%`, severity: "warning" });
+      items.push({ key: `case-rate-${item.title}`, kind: "case", label: item.title, detail: `提交率 ${item.completionRate}%`, severity: "warning" });
     }
   }
 
   const seen = new Set<number>();
   for (const member of members) {
-    if (member.returnedCount > 0) {
-      items.push({ key: `member-returned-${member.userId}`, kind: "member", label: member.name, detail: `${member.returnedCount} 个案例待修改重提`, severity: "warning" });
-      seen.add(member.userId);
-    }
-  }
-  for (const member of members) {
-    if (seen.has(member.userId)) continue;
-    if (activeCaseCount > 0 && member.notStartedCount >= activeCaseCount) {
-      items.push({ key: `member-not-started-${member.userId}`, kind: "member", label: member.name, detail: "全部案例尚未开始", severity: "warning" });
+    if (activeCaseCount > 0 && member.notSubmittedCount >= activeCaseCount) {
+      items.push({ key: `member-not-submitted-${member.userId}`, kind: "member", label: member.name, detail: "全部案例尚未提交", severity: "warning" });
       seen.add(member.userId);
     }
   }

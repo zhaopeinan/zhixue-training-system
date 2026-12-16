@@ -23,7 +23,7 @@ const submissions: ClassStatsSubmissionRow[] = [
 ];
 
 describe("buildClassStats", () => {
-  it("summarizes active case completion and review states", () => {
+  it("summarizes submitted and not submitted member-case slots", () => {
     const result = buildClassStats({ members, cases, submissions, materialCount: 3, driveFileCount: 4, driveFolderCount: 1, now: NOW });
     expect(result.summary).toMatchObject({
       memberCount: 2,
@@ -34,39 +34,36 @@ describe("buildClassStats", () => {
       materialCount: 3,
       driveFileCount: 4,
       driveFolderCount: 1,
-      submissionCount: 4,
       submittedCount: 2,
-      pendingReviewCount: 1,
-      reviewedCount: 1,
-      returnedCount: 1,
-      draftCount: 1,
+      notSubmittedCount: 2,
       startedMemberCount: 2,
       completionRate: 50,
       overdueCaseCount: 1,
     });
   });
 
-  it("calculates per-case rates against the member count", () => {
+  it("calculates per-case submitted and not submitted counts", () => {
     const result = buildClassStats({ members, cases, submissions, materialCount: 0, driveFileCount: 0, driveFolderCount: 0, now: NOW });
     const first = result.cases.find((item) => item.id === 10);
-    expect(first).toMatchObject({ memberCount: 2, submissionCount: 2, submittedCount: 2, completionRate: 100, notStartedCount: 0 });
+    expect(first).toMatchObject({ memberCount: 2, submittedCount: 2, notSubmittedCount: 0, completionRate: 100 });
     const second = result.cases.find((item) => item.id === 11);
-    expect(second).toMatchObject({ submissionCount: 2, submittedCount: 0, completionRate: 0, notStartedCount: 0 });
+    expect(second).toMatchObject({ memberCount: 2, submittedCount: 0, notSubmittedCount: 2, completionRate: 0 });
     const archived = result.cases.find((item) => item.id === 12);
-    expect(archived?.submissionCount).toBe(1);
+    expect(archived).toMatchObject({ submittedCount: 1, notSubmittedCount: 1 });
   });
 
-  it("calculates per-member progress against active cases only", () => {
+  it("calculates per-member progress against active cases", () => {
     const result = buildClassStats({ members, cases, submissions, materialCount: 0, driveFileCount: 0, driveFolderCount: 0, now: NOW });
     const first = result.members.find((item) => item.userId === 1);
-    expect(first).toMatchObject({ submissionCount: 2, submittedCount: 1, reviewedCount: 1, draftCount: 1, notStartedCount: 0, completionRate: 50 });
+    expect(first).toMatchObject({ submittedCount: 1, notSubmittedCount: 1, completionRate: 50 });
     const second = result.members.find((item) => item.userId === 2);
-    expect(second).toMatchObject({ submissionCount: 2, submittedCount: 1, pendingReviewCount: 1, returnedCount: 1, completionRate: 50 });
+    expect(second).toMatchObject({ submittedCount: 1, notSubmittedCount: 1, completionRate: 50 });
   });
 
   it("handles a class without members", () => {
     const result = buildClassStats({ members: [], cases: [cases[0]], submissions: [], materialCount: 0, driveFileCount: 0, driveFolderCount: 0, now: NOW });
     expect(result.summary.completionRate).toBe(0);
+    expect(result.summary.notSubmittedCount).toBe(0);
     expect(result.cases[0]?.completionRate).toBe(0);
   });
 });

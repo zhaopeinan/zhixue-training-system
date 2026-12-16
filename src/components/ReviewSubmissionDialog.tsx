@@ -26,7 +26,7 @@ export function ReviewSubmissionDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>复核 {studentName} 的{resultLabel}</DialogTitle>
-          <DialogDescription>通过后学员将看到“已通过”并锁定；退回后学员可修改或替换文件并重新提交。</DialogDescription>
+          <DialogDescription>通过后成果保持“已提交”并锁定；退回后学员可修改或替换文件并重新提交。</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2">

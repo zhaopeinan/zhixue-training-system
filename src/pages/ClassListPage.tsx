@@ -163,11 +163,11 @@ export default function ClassListPage() {
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div>
                     <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                       <span>成员 {item.memberCount}</span>
-                      <span>待复核 {item.pendingReviewCount}</span>
-                      <span>已通过 {item.reviewedCount}</span>
-                      <span>已退回 {item.returnedCount}</span>
-                      <span>草稿 {item.draftCaseCount}</span>
+                      <span>开放案例 {item.caseCount}</span>
+                      <span>已提交 {item.submittedCaseCount}</span>
+                      <span>未提交 {item.notSubmittedCount}</span>
                       <span>资源 {item.materialCount + item.driveFileCount}</span>
+                      <span>完成率 {item.completionRate}%</span>
                     </div>
                   </div>
                 )}
@@ -181,7 +181,7 @@ export default function ClassListPage() {
                       <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round((item.submittedCaseCount / item.caseCount) * 100)}%` }} />
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
-                      <span>{item.submittedCaseCount >= item.caseCount ? "全部案例已正式提交" : `待完成 ${item.caseCount - item.submittedCaseCount} 个案例`}{item.draftCaseCount > 0 ? ` · ${item.draftCaseCount} 个草稿` : ""}</span>
+                      <span>{item.submittedCaseCount >= item.caseCount ? "全部案例已提交" : `待提交 ${item.caseCount - item.submittedCaseCount} 个案例`}</span>
                       {item.lastActivityAt && <span>最近活动 {formatDate(item.lastActivityAt)}</span>}
                     </div>
                   </div>

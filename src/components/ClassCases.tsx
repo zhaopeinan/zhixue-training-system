@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, ArrowDown, ArrowRight, ArrowUp, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Clock, Pencil, Plus, Presentation, RotateCcw, SearchCheck, Users } from "lucide-react";
+import { Archive, ArrowDown, ArrowRight, ArrowUp, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Clock, Pencil, Plus, Presentation, RotateCcw, SearchCheck } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,7 @@ import { CaseSubmissionsPanel } from "@/components/CaseSubmissionsPanel";
 import { deadlineInfo } from "@/lib/deadlines";
 import { errorMessage, formatDate } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
-import { formatCaseTitle } from "@contracts/cases";
+import { formatCaseTitle, isSubmissionSubmitted } from "@contracts/cases";
 
 const caseMeta = {
   title_evaluation: { icon: ClipboardList, started: "填写", manage: "管理填写情况", start: "开始填写", draft: "草稿已保存，可继续填写", continue: "继续填写", submitted: "查看已提交表单" },
@@ -82,7 +82,7 @@ export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: num
   return (
     <section aria-labelledby="cases-heading">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div><h2 id="cases-heading" className="text-lg font-bold">班级案例</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">{isAdmin ? "批量添加案例，通过上移、下移控制序号，并配置截止日期与 WorkBuddy 下载链接。" : "在系统内完成案例任务。表单草稿、Word 报告、PPT、视频和会议纪要均保存在账号中，刷新或更换设备后仍可继续。"}</p></div>
+        <div><h2 id="cases-heading" className="text-lg font-bold">班级案例</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">{isAdmin ? "批量添加案例，通过上移、下移控制序号，并配置截止日期与 WorkBuddy 下载链接。" : "在系统内完成案例任务。表单内容、Word 报告、PPT、视频和会议纪要均保存在账号中，刷新或更换设备后仍可继续。"}</p></div>
         {isAdmin && <Button onClick={() => setCreateOpen(true)}><Plus />添加案例</Button>}
       </div>
 
@@ -102,18 +102,18 @@ export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: num
           {query.data.map((item, index) => {
             const meta = caseMeta[item.caseType];
             const CaseIcon = meta.icon;
-            const deadline = deadlineInfo(item.dueAt, { locked: item.submissionStatus === "submitted" || item.submissionStatus === "reviewed" });
+            const deadline = deadlineInfo(item.dueAt, { locked: isSubmissionSubmitted(item.submissionStatus) });
             return (
             <article key={item.id} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 sm:p-6">
               <div className="flex items-start gap-4">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><CaseIcon className="size-6" aria-hidden="true" /></span>
-                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="break-words text-base font-bold">{formatCaseTitle(item.title, item.caseNumber)}</h3>{newCaseIds.includes(item.id) && <Badge variant="secondary">新</Badge>}{deadline?.tone === "overdue" && <Badge variant="destructive"><Clock />已截止</Badge>}{deadline?.tone === "soon" && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800"><Clock />{deadline.label}</Badge>}{item.status === "archived" ? <Badge variant="outline">已归档</Badge> : item.submissionStatus === "reviewed" ? <Badge variant="secondary"><CheckCircle2 />已通过</Badge> : item.submissionStatus === "returned" ? <Badge variant="destructive">已退回</Badge> : item.submissionStatus === "submitted" ? <Badge variant="secondary"><CheckCircle2 />已提交</Badge> : item.submissionStatus === "draft" ? <Badge variant="outline">草稿</Badge> : null}</div><p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{item.description || "暂无案例说明"}</p>{deadline && <p className={`mt-2 flex items-center gap-1.5 text-xs ${deadline.tone === "overdue" ? "text-destructive" : deadline.tone === "soon" ? "text-amber-700" : "text-muted-foreground"}`}><Clock className="size-3.5" />截止 {formatDate(deadline.due)}{deadline.tone === "done" ? " · 已完成" : deadline.tone === "overdue" ? " · 已截止，可补交" : deadline.tone === "soon" ? ` · ${deadline.label}` : ""}</p>}</div>
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="break-words text-base font-bold">{formatCaseTitle(item.title, item.caseNumber)}</h3>{newCaseIds.includes(item.id) && <Badge variant="secondary">新</Badge>}{deadline?.tone === "overdue" && !isSubmissionSubmitted(item.submissionStatus) && <Badge variant="destructive"><Clock />已截止</Badge>}{deadline?.tone === "soon" && !isSubmissionSubmitted(item.submissionStatus) && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800"><Clock />{deadline.label}</Badge>}{item.status === "archived" && <Badge variant="outline">已归档</Badge>}{!isAdmin && <Badge variant={isSubmissionSubmitted(item.submissionStatus) ? "secondary" : "outline"}><CheckCircle2 />{isSubmissionSubmitted(item.submissionStatus) ? "已提交" : "未提交"}</Badge>}</div><p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{item.description || "暂无案例说明"}</p>{deadline && <p className={`mt-2 flex items-center gap-1.5 text-xs ${deadline.tone === "overdue" ? "text-destructive" : deadline.tone === "soon" ? "text-amber-700" : "text-muted-foreground"}`}><Clock className="size-3.5" />截止 {formatDate(deadline.due)}{deadline.tone === "done" ? " · 已完成" : deadline.tone === "overdue" ? " · 已截止，可补交" : deadline.tone === "soon" ? ` · ${deadline.label}` : ""}</p>}</div>
               </div>
 
               {isAdmin ? (
-                <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><Users className="size-4" />{item.submissionCount ?? 0} 人已{meta.started}</span><span className="flex items-center gap-1.5"><CheckCircle2 className="size-4" />{item.submittedCount ?? 0} 人已提交</span><span>更新于 {formatDate(item.updatedAt)}</span></div>
+                <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><CheckCircle2 className="size-4" />{item.submittedCount ?? 0} 人已提交</span><span>共 {item.submissionCount ?? 0} 条填写记录</span><span>更新于 {formatDate(item.updatedAt)}</span></div>
               ) : (
-                <div className="mt-5 border-t pt-4"><div className="flex items-center justify-between gap-3 text-xs"><span className="text-muted-foreground">{item.submissionStatus === "reviewed" ? "已通过复核" : item.submissionStatus === "returned" ? "已退回，请修改后重新提交" : item.submissionStatus === "submitted" ? `提交于 ${item.submittedAt ? formatDate(item.submittedAt) : "已完成"}` : item.submissionStatus === "draft" ? meta.draft : `尚未${meta.start}`}</span><span className="font-semibold text-primary">{item.progress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.progress}%` }} /></div></div>
+                <div className="mt-5 border-t pt-4"><div className="flex items-center justify-between gap-3 text-xs"><span className="text-muted-foreground">{isSubmissionSubmitted(item.submissionStatus) ? `提交于 ${item.submittedAt ? formatDate(item.submittedAt) : "已完成"}` : "尚未提交"}</span><span className="font-semibold text-primary">{item.progress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.progress}%` }} /></div></div>
               )}
 
               <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -123,7 +123,7 @@ export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: num
                 </div>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setEditingCase(item)}><Pencil />配置案例</Button>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setStatus.mutate({ caseId: item.id, status: item.status === "active" ? "archived" : "active" })}>{item.status === "active" ? <Archive /> : <RotateCcw />}{pendingId === item.id ? "处理中…" : item.status === "active" ? "归档案例" : "恢复案例"}</Button>}
-                <Button type="button" onClick={() => { if (isAdmin) openReview(item.id); else navigate(`/classes/${classId}/cases/${item.id}`); }}>{isAdmin ? "查看提交" : item.submissionStatus === "reviewed" ? "查看已通过成果" : item.submissionStatus === "returned" ? "修改并重新提交" : item.submissionStatus === "submitted" ? meta.submitted : item.submissionStatus === "draft" ? meta.continue : meta.start}<ArrowRight /></Button>
+                <Button type="button" onClick={() => { if (isAdmin) openReview(item.id); else navigate(`/classes/${classId}/cases/${item.id}`); }}>{isAdmin ? "查看提交" : isSubmissionSubmitted(item.submissionStatus) ? meta.submitted : item.submissionStatus === "draft" || item.submissionStatus === "returned" ? meta.continue : meta.start}<ArrowRight /></Button>
               </div>
             </article>
             );

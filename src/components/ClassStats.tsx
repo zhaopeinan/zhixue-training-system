@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Download, FileText, FolderOpen, Printer, RotateCcw, Search, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, Download, FileText, FolderOpen, Printer, Search, Users } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { ClassMemberDetailDialog } from "@/components/ClassMemberDetailDialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buildClassCasesCsv, buildClassMembersCsv, dateStamp } from "@/lib/classStatsCsv";
@@ -20,8 +20,7 @@ const caseFilterOptions: Array<{ key: ClassCaseFilter; label: string }> = [
 
 const memberFilterOptions: Array<{ key: ClassMemberFilter; label: string }> = [
   { key: "all", label: "全部" },
-  { key: "notStarted", label: "未开始" },
-  { key: "returned", label: "有退回" },
+  { key: "notSubmitted", label: "有未提交" },
   { key: "inactive", label: "7 天无活动" },
   { key: "disabled", label: "已停用" },
 ];
@@ -46,10 +45,10 @@ export function ClassStats({ classId }: { classId: number }) {
   const { class: trainingClass, summary, trend } = query.data;
   const cards = [
     { label: "班级成员", value: summary.memberCount, note: summary.disabledMemberCount ? `含 ${summary.disabledMemberCount} 名已停用` : "已解锁本班的学员", icon: Users },
-    { label: "正式提交率", value: `${summary.completionRate}%`, note: `${summary.submittedCount} / ${summary.activeCaseCount * summary.memberCount} 个成员-案例`, icon: ClipboardCheck },
-    { label: "待复核", value: summary.pendingReviewCount, note: "已正式提交，等待复核", icon: ClipboardCheck },
-    { label: "已通过", value: summary.reviewedCount, note: "管理员复核通过", icon: CheckCircle2 },
-    { label: "已退回", value: summary.returnedCount, note: "待学员修改后重提", icon: RotateCcw },
+    { label: "提交率", value: `${summary.completionRate}%`, note: `${summary.submittedCount} / ${summary.activeCaseCount * summary.memberCount} 个成员-案例`, icon: BarChart3 },
+    { label: "已提交", value: summary.submittedCount, note: "已正式提交的成员-案例", icon: Download },
+    { label: "未提交", value: summary.notSubmittedCount, note: "待完成的成员-案例", icon: FileText },
+    { label: "已开始学员", value: summary.startedMemberCount, note: `共 ${summary.memberCount} 名成员`, icon: Users },
     { label: "班级资源", value: summary.materialCount + summary.driveFileCount, note: `${summary.materialCount} 份课件 · ${summary.driveFileCount} 个网盘文件`, icon: FileText },
   ];
 
@@ -88,7 +87,7 @@ export function ClassStats({ classId }: { classId: number }) {
       <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div>
           <h2 id="class-stats-heading" className="flex items-center gap-2 text-lg font-bold"><BarChart3 className="size-5 text-primary" />班级统计</h2>
-          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">按当前班级汇总成员、案例、提交与复核状态。提交率以开放案例 × 已解锁成员为分母，草稿和已退回不计入正式提交。</p>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">案例只有“已提交”和“未提交”两种状态。提交率以开放案例 × 已解锁成员为分母，未正式提交的记录不计入已提交。</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">开放案例 {summary.activeCaseCount}</Badge>
@@ -107,20 +106,19 @@ export function ClassStats({ classId }: { classId: number }) {
         </div>)}
       </div>
 
-      <div className="rounded-xl border bg-card p-4 sm:p-5" role="img" aria-label="近 14 天正式提交与复核完成趋势">
+      <div className="rounded-xl border bg-card p-4 sm:p-5" role="img" aria-label="近 14 天正式提交趋势">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h3 className="text-sm font-bold">近 14 天活动</h3><p className="mt-1 text-xs text-muted-foreground">正式提交与复核完成数量。</p></div>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#2563eb]" />正式提交</span><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#16a34a]" />复核完成</span></div>
+          <div><h3 className="text-sm font-bold">近 14 天活动</h3><p className="mt-1 text-xs text-muted-foreground">每天正式提交的案例数量。</p></div>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-2 rounded-full bg-[#2563eb]" />已提交</div>
         </div>
         <div className="mt-4 h-48 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={trend} margin={{ top: 4, right: 4, left: -16, bottom: 0 }} barGap={3}>
+            <BarChart data={trend} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
               <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} width={28} />
               <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-              <Bar dataKey="submissions" name="正式提交" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={18} />
-              <Bar dataKey="reviews" name="复核完成" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="submissions" name="已提交" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -141,21 +139,17 @@ export function ClassStats({ classId }: { classId: number }) {
         </div>
         {filteredCases.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">{cases.length ? "没有匹配的案例。" : "这个班级还没有案例。"}</p> : (
           <div className="overflow-x-auto print:overflow-visible">
-            <table className="w-full min-w-[820px] text-left text-sm print:min-w-0 print:text-[10px]">
-              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">案例</th><th className="px-3 py-3 font-medium">截止</th><th className="px-3 py-3 font-medium">提交率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th></tr></thead>
+            <table className="w-full min-w-[620px] text-left text-sm print:min-w-0 print:text-[10px]">
+              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">案例</th><th className="px-3 py-3 font-medium">截止</th><th className="px-3 py-3 font-medium">提交率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">未提交</th></tr></thead>
               <tbody className="divide-y">
                 {filteredCases.map((item) => {
                   const deadline = deadlineInfo(item.dueAt);
                   return <tr key={item.id} className="align-middle">
-                    <td className="max-w-[240px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.status === "archived" ? "已归档" : "开放中"}</p></td>
+                    <td className="max-w-[280px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.status === "archived" ? "已归档" : "开放中"}</p></td>
                     <td className="px-3 py-3 text-xs">{deadline ? <span className={deadline.tone === "overdue" ? "font-semibold text-destructive" : "text-muted-foreground"}>{formatDate(deadline.due)}{deadline.tone === "overdue" ? " · 已截止" : ""}</span> : <span className="text-muted-foreground">未设置</span>}</td>
-                    <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
+                    <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
                     <td className="px-3 py-3 text-right font-medium">{item.submittedCount}</td>
-                    <td className="px-3 py-3 text-right">{item.pendingReviewCount}</td>
-                    <td className="px-3 py-3 text-right">{item.reviewedCount}</td>
-                    <td className="px-3 py-3 text-right">{item.returnedCount}</td>
-                    <td className="px-3 py-3 text-right">{item.draftCount}</td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">{item.notStartedCount}</td>
+                    <td className="px-3 py-3 text-right text-muted-foreground">{item.notSubmittedCount}</td>
                   </tr>;
                 })}
               </tbody>
@@ -172,19 +166,15 @@ export function ClassStats({ classId }: { classId: number }) {
         </div>
         {filteredMembers.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">{members.length ? "没有匹配的学员。" : "还没有学员解锁本班。"}</p> : (
           <div className="overflow-x-auto print:overflow-visible">
-            <table className="w-full min-w-[900px] text-left text-sm print:min-w-0 print:text-[10px]">
-              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">待复核</th><th className="px-3 py-3 text-right font-medium">已通过</th><th className="px-3 py-3 text-right font-medium">已退回</th><th className="px-3 py-3 text-right font-medium">草稿</th><th className="px-3 py-3 text-right font-medium">未开始</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium">操作</th></tr></thead>
+            <table className="w-full min-w-[720px] text-left text-sm print:min-w-0 print:text-[10px]">
+              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">未提交</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium">操作</th></tr></thead>
               <tbody className="divide-y">
                 {filteredMembers.map((item) => <tr key={item.userId} className="align-middle">
                   <td className="max-w-[220px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.name}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">@{item.username}</p></td>
                   <td className="px-3 py-3">{item.userStatus === "active" ? <Badge variant="secondary">正常</Badge> : <Badge variant="outline">已停用</Badge>}</td>
                   <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
                   <td className="px-3 py-3 text-right font-medium">{item.submittedCount}</td>
-                  <td className="px-3 py-3 text-right">{item.pendingReviewCount}</td>
-                  <td className="px-3 py-3 text-right">{item.reviewedCount}</td>
-                  <td className="px-3 py-3 text-right">{item.returnedCount}</td>
-                  <td className="px-3 py-3 text-right">{item.draftCount}</td>
-                  <td className="px-3 py-3 text-right text-muted-foreground">{item.notStartedCount}</td>
+                  <td className="px-3 py-3 text-right text-muted-foreground">{item.notSubmittedCount}</td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">{item.lastActivityAt ? formatDateTime(item.lastActivityAt) : "暂无案例活动"}</td>
                   <td className="px-4 py-3"><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedMember({ userId: item.userId, name: item.name })}>明细</Button></td>
                 </tr>)}

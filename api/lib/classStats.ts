@@ -29,25 +29,8 @@ function rate(value: number, total: number) {
   return total > 0 ? Math.round(value / total * 100) : 0;
 }
 
-function countStatuses(rows: ClassStatsSubmissionRow[]) {
-  let pendingReviewCount = 0;
-  let reviewedCount = 0;
-  let returnedCount = 0;
-  let draftCount = 0;
-  for (const row of rows) {
-    if (row.status === "submitted") pendingReviewCount += 1;
-    else if (row.status === "reviewed") reviewedCount += 1;
-    else if (row.status === "returned") returnedCount += 1;
-    else if (row.status === "draft") draftCount += 1;
-  }
-  return {
-    submissionCount: rows.length,
-    submittedCount: pendingReviewCount + reviewedCount,
-    pendingReviewCount,
-    reviewedCount,
-    returnedCount,
-    draftCount,
-  };
+function isSubmitted(status: SubmissionStatus) {
+  return status === "submitted" || status === "reviewed";
 }
 
 export function buildClassStats(input: {
@@ -76,30 +59,30 @@ export function buildClassStats(input: {
 
   const members = input.members.map((member) => {
     const rows = submissionsByUser.get(member.userId) ?? [];
-    const counts = countStatuses(rows);
+    const submittedCount = rows.filter((row) => isSubmitted(row.status)).length;
     const lastActivityAt = rows.reduce<Date | null>((latest, row) => !latest || row.updatedAt > latest ? row.updatedAt : latest, null);
     return {
       ...member,
-      ...counts,
-      notStartedCount: Math.max(0, activeCases.length - rows.length),
-      completionRate: rate(counts.submittedCount, activeCases.length),
+      submittedCount,
+      notSubmittedCount: Math.max(0, activeCases.length - submittedCount),
+      completionRate: rate(submittedCount, activeCases.length),
       lastActivityAt,
     };
   });
 
   const cases = input.cases.map((item) => {
     const rows = submissionsByCase.get(item.id) ?? [];
-    const counts = countStatuses(rows);
+    const submittedCount = rows.filter((row) => isSubmitted(row.status)).length;
     return {
       ...item,
       memberCount: input.members.length,
-      ...counts,
-      notStartedCount: Math.max(0, input.members.length - rows.length),
-      completionRate: rate(counts.submittedCount, input.members.length),
+      submittedCount,
+      notSubmittedCount: Math.max(0, input.members.length - submittedCount),
+      completionRate: rate(submittedCount, input.members.length),
     };
   });
 
-  const summaryCounts = countStatuses(activeSubmissions);
+  const submittedCount = activeSubmissions.filter((row) => isSubmitted(row.status)).length;
   const memberCaseSlots = activeCases.length * input.members.length;
   return {
     summary: {
@@ -111,9 +94,10 @@ export function buildClassStats(input: {
       materialCount: input.materialCount,
       driveFileCount: input.driveFileCount,
       driveFolderCount: input.driveFolderCount,
-      ...summaryCounts,
+      submittedCount,
+      notSubmittedCount: Math.max(0, memberCaseSlots - submittedCount),
       startedMemberCount: new Set(activeSubmissions.map((item) => item.userId)).size,
-      completionRate: rate(summaryCounts.submittedCount, memberCaseSlots),
+      completionRate: rate(submittedCount, memberCaseSlots),
       overdueCaseCount: activeCases.filter((item) => item.dueAt && item.dueAt.getTime() < now.getTime()).length,
     },
     cases,
