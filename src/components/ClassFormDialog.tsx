@@ -1,11 +1,16 @@
 import { useState, type FormEvent } from "react";
+import { CalendarDays, X } from "lucide-react";
+import { zhCN } from "date-fns/locale";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/format";
+import { dateFromString, formatTrainingDates, trainingDatesFromDates } from "@/lib/trainingDates";
 import { trpc } from "@/providers/trpc";
 
 export type EditableClass = {
@@ -14,6 +19,7 @@ export type EditableClass = {
   category: string;
   description: string | null;
   status: "active" | "archived";
+  trainingDates: string[];
 };
 
 type ClassFormDialogProps = {
@@ -38,8 +44,11 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
     description: trainingClass?.description ?? "",
     accessPassword: "",
     status: trainingClass?.status ?? "active" as "active" | "archived",
+    trainingDates: trainingClass?.trainingDates ?? [],
   }));
+  const [dateOpen, setDateOpen] = useState(false);
   const editing = Boolean(trainingClass);
+  const selectedDates = form.trainingDates.map(dateFromString).filter((date): date is Date => Boolean(date));
 
   const onError = (error: unknown) => toast.error(errorMessage(error));
   const create = trpc.classes.create.useMutation({
@@ -61,8 +70,12 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!form.trainingDates.length) {
+      toast.error("请至少选择一天培训日期");
+      return;
+    }
     if (!trainingClass) {
-      create.mutate({ name: form.name, category: form.category, description: form.description, accessPassword: form.accessPassword });
+      create.mutate({ name: form.name, category: form.category, description: form.description, accessPassword: form.accessPassword, trainingDates: form.trainingDates });
       return;
     }
     update.mutate({
@@ -71,6 +84,7 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
       category: form.category,
       description: form.description,
       status: form.status,
+      trainingDates: form.trainingDates,
       ...(form.accessPassword ? { accessPassword: form.accessPassword } : {}),
     });
   }
@@ -97,6 +111,26 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
               <Input id="class-password" className="form-input" type="text" autoComplete="off" placeholder={editing ? "留空则不修改" : "至少 4 位"} value={form.accessPassword} onChange={(e) => setForm({ ...form, accessPassword: e.target.value })} minLength={editing ? undefined : 4} maxLength={50} required={!editing} />
             </div>
           </div>
+          <div>
+            <label className="field-label">培训日期</label>
+            <Popover open={dateOpen} onOpenChange={setDateOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" className="w-full justify-start gap-2 text-left font-normal">
+                  <CalendarDays className="size-4 shrink-0 text-primary" />
+                  <span className="truncate">{form.trainingDates.length ? `${form.trainingDates.length} 天 · ${formatTrainingDates(form.trainingDates)}` : "选择一天或多天，可连续可不连续"}</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar mode="multiple" locale={zhCN} selected={selectedDates} onSelect={(dates) => setForm({ ...form, trainingDates: trainingDatesFromDates(dates ?? []) })} />
+                <div className="flex items-center justify-between gap-3 border-t px-3 py-2">
+                  <span className="text-xs text-muted-foreground">已选 {form.trainingDates.length} 天</span>
+                  <div className="flex gap-2"><Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, trainingDates: [] })}>清除</Button><Button type="button" size="sm" onClick={() => setDateOpen(false)}>完成</Button></div>
+                </div>
+              </PopoverContent>
+            </Popover>
+            {form.trainingDates.length > 0 ? <div className="mt-2 flex flex-wrap gap-1.5">{form.trainingDates.map((date) => <button key={date} type="button" className="inline-flex min-h-7 items-center gap-1 rounded-full border bg-secondary/40 px-2.5 text-xs text-muted-foreground hover:border-primary/45 hover:text-foreground" onClick={() => setForm({ ...form, trainingDates: form.trainingDates.filter((item) => item !== date) })} aria-label={`移除 ${formatTrainingDates([date])}`}>{formatTrainingDates([date])}<X className="size-3" /></button>)}</div> : <p className="mt-2 text-xs text-muted-foreground">至少选择一天。可以只选一天，也可以选择多个不连续的日期。</p>}
+            <p className="mt-1 text-xs text-muted-foreground">培训日期会显示在班级列表和班级详情中。</p>
+          </div>
           {editing && (
             <div>
               <label htmlFor="class-status" className="field-label">培训班状态</label>
@@ -117,7 +151,7 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-            <Button type="submit" disabled={pending}>{pending ? "正在保存…" : editing ? "保存修改" : "创建培训班"}</Button>
+            <Button type="submit" disabled={pending || !form.trainingDates.length}>{pending ? "正在保存…" : editing ? "保存修改" : "创建培训班"}</Button>
           </DialogFooter>
         </form>
     </DialogContent>

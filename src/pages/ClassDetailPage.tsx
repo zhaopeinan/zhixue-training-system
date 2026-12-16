@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Share2, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CalendarDays, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Share2, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { PdfUploadDialog } from "@/components/PdfUploadDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage, formatDate, formatFileSize } from "@/lib/format";
+import { formatTrainingDates } from "@/lib/trainingDates";
 import { filterMaterials, moveItem } from "@/lib/materialList";
 import { readPdfProgress } from "@/lib/pdfProgress";
 import { handleTabListKeyDown } from "@/lib/tabKeyboard";
@@ -151,6 +152,7 @@ export default function ClassDetailPage() {
             <div className="flex flex-wrap items-center gap-3"><Badge variant="secondary">{trainingClass.category}</Badge>{trainingClass.status === "archived" && <Badge variant="outline">已归档</Badge>}</div>
             <h1 className="mt-4 text-3xl font-bold tracking-tight">{trainingClass.name}</h1>
             <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingClass.description || "暂无培训简介"}</p>
+            <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground"><CalendarDays className="mt-0.5 size-3.5 shrink-0" />培训日期：{trainingClass.trainingDates.length ? formatTrainingDates(trainingClass.trainingDates) : "未设置"}</p>
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
             {isAdmin && <Button variant="outline" onClick={() => setShareOpen(true)}><Share2 />分享班级</Button>}

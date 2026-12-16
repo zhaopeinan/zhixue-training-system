@@ -69,6 +69,7 @@ export const trainingClasses = mysqlTable("training_classes", {
   category: varchar("category", { length: 50 }).default("内部培训").notNull(),
   description: text("description"),
   accessPasswordHash: varchar("accessPasswordHash", { length: 255 }).notNull(),
+  trainingDates: json("trainingDates").$type<string[]>(),
   status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

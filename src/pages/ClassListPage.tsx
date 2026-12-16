@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Archive, ArrowRight, BarChart3, BookOpenText, CheckCircle2, ChevronRight, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, BarChart3, BookOpenText, CalendarDays, CheckCircle2, ChevronRight, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -11,6 +11,7 @@ import { UnlockClassDialog } from "@/components/UnlockClassDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { filterClasses, type ClassFilter } from "@/lib/classFilters";
 import { errorMessage, formatDate } from "@/lib/format";
+import { formatTrainingDates } from "@/lib/trainingDates";
 import { trpc } from "@/providers/trpc";
 import { setSessionToken } from "@/lib/session";
 
@@ -157,6 +158,7 @@ export default function ClassListPage() {
                 </div>
                 <h3 className="mt-5 text-xl font-bold leading-7 group-hover:text-primary">{item.name}</h3>
                 <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{item.description || "暂无培训简介"}</p>
+                <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground"><CalendarDays className="mt-0.5 size-3.5 shrink-0" />培训日期：{item.trainingDates.length ? formatTrainingDates(item.trainingDates) : "未设置"}</p>
                 {isAdmin && (item.caseCount > 0 || item.memberCount > 0) && (
                   <div className="mt-4 rounded-lg border bg-secondary/30 p-3">
                     <div className="flex items-center justify-between gap-3 text-xs"><span className="font-semibold">正式提交率</span><span className="font-semibold text-primary">{item.completionRate}%</span></div>

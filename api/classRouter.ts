@@ -23,9 +23,16 @@ function classSummary(row: typeof trainingClasses.$inferSelect) {
     category: row.category,
     description: row.description,
     status: row.status,
+    trainingDates: normalizeTrainingDates(row.trainingDates),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+const trainingDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "培训日期格式无效");
+
+function normalizeTrainingDates(values: string[] | null | undefined) {
+  return [...new Set(values ?? [])].sort();
 }
 
 export async function hasClassAccess(userId: number, classId: number, role: "user" | "admin") {
@@ -50,6 +57,7 @@ const classFields = {
   name: z.string().trim().min(2, "培训班名称至少 2 个字符").max(100),
   category: z.string().trim().min(1, "请填写培训分类").max(50),
   description: z.string().trim().max(1000, "简介最多 1000 字").optional(),
+  trainingDates: z.array(trainingDateSchema).min(1, "请至少选择一天培训日期").max(90, "最多选择 90 天").optional(),
 };
 
 export const classRouter = createRouter({
@@ -454,12 +462,13 @@ export const classRouter = createRouter({
     }),
 
   create: adminQuery
-    .input(z.object({ ...classFields, accessPassword: z.string().min(4, "访问密码至少 4 位").max(50) }))
+    .input(z.object({ ...classFields, trainingDates: z.preprocess((value) => value ?? [], z.array(trainingDateSchema).min(1, "请至少选择一天培训日期").max(90, "最多选择 90 天")), accessPassword: z.string().min(4, "访问密码至少 4 位").max(50) }))
     .mutation(async ({ input }) => {
       const [{ id }] = await getDb().insert(trainingClasses).values({
         name: input.name,
         category: input.category,
         description: input.description ?? "",
+        trainingDates: normalizeTrainingDates(input.trainingDates),
         accessPasswordHash: await hashPassword(input.accessPassword),
       }).$returningId();
       return { id };
@@ -501,6 +510,7 @@ export const classRouter = createRouter({
         category: input.category,
         description: input.description ?? "",
         status: input.status,
+        ...(input.trainingDates !== undefined ? { trainingDates: normalizeTrainingDates(input.trainingDates) } : {}),
         ...(input.accessPassword ? { accessPasswordHash: await hashPassword(input.accessPassword) } : {}),
       }).where(eq(trainingClasses.id, input.classId));
       if (input.accessPassword) await db.delete(classAccess).where(eq(classAccess.classId, input.classId));
