@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, BookOpenText, CheckCircle2, ChevronRight, FileText, LockKeyhole, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpenText, CheckCircle2, ChevronRight, FileText, LockKeyhole, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -21,6 +21,7 @@ export default function ClassListPage() {
   const classesQuery = trpc.classes.list.useQuery();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ClassFilter>("all");
+  const [sortBy, setSortBy] = useState<"updated" | "completion" | "members">("updated");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EditableClass | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<{ id: number; name: string } | null>(null);
@@ -37,10 +38,15 @@ export default function ClassListPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  const filtered = useMemo(
-    () => filterClasses(classesQuery.data ?? [], { role: isAdmin ? "admin" : "user", filter, search }),
-    [classesQuery.data, filter, isAdmin, search],
-  );
+  const filtered = useMemo(() => {
+    const list = filterClasses(classesQuery.data ?? [], { role: isAdmin ? "admin" : "user", filter, search });
+    if (!isAdmin) return list;
+    return [...list].sort((first, second) => {
+      if (sortBy === "completion") return second.completionRate - first.completionRate || second.memberCount - first.memberCount;
+      if (sortBy === "members") return second.memberCount - first.memberCount || second.caseCount - first.caseCount;
+      return new Date(second.updatedAt).getTime() - new Date(first.updatedAt).getTime();
+    });
+  }, [classesQuery.data, filter, isAdmin, search, sortBy]);
   const filterOptions: Array<{ key: ClassFilter; label: string }> = isAdmin
     ? [
         { key: "all", label: "全部" },
@@ -90,6 +96,7 @@ export default function ClassListPage() {
             {option.label}
           </button>
         ))}
+        {isAdmin && <div className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><span>排序</span>{([{ key: "updated", label: "最近更新" }, { key: "completion", label: "提交率" }, { key: "members", label: "成员数" }] as const).map((option) => <button key={option.key} type="button" aria-pressed={sortBy === option.key} onClick={() => setSortBy(option.key)} className={`min-h-8 rounded-full border px-2.5 font-medium transition-colors ${sortBy === option.key ? "border-primary bg-secondary text-primary" : "bg-card hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}</div>}
       </div>
 
       <div className="mt-8 flex items-center justify-between border-b pb-3">
@@ -139,6 +146,20 @@ export default function ClassListPage() {
                 </div>
                 <h3 className="mt-5 text-xl font-bold leading-7 group-hover:text-primary">{item.name}</h3>
                 <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{item.description || "暂无培训简介"}</p>
+                {isAdmin && (item.caseCount > 0 || item.memberCount > 0) && (
+                  <div className="mt-4 rounded-lg border bg-secondary/30 p-3">
+                    <div className="flex items-center justify-between gap-3 text-xs"><span className="font-semibold">正式提交率</span><span className="font-semibold text-primary">{item.completionRate}%</span></div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div>
+                    <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                      <span>成员 {item.memberCount}</span>
+                      <span>待复核 {item.pendingReviewCount}</span>
+                      <span>已通过 {item.reviewedCount}</span>
+                      <span>已退回 {item.returnedCount}</span>
+                      <span>草稿 {item.draftCaseCount}</span>
+                      <span>资源 {item.materialCount + item.driveFileCount}</span>
+                    </div>
+                  </div>
+                )}
                 {!isAdmin && item.unlocked && item.caseCount > 0 && (
                   <div className="mt-4 rounded-lg border bg-secondary/30 p-3">
                     <div className="flex items-center justify-between gap-3 text-xs">
@@ -162,11 +183,12 @@ export default function ClassListPage() {
               <div className="flex min-h-14 items-center justify-between gap-2 border-t px-4">
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                   {item.unlocked ? <BookOpenText className="size-4 shrink-0" /> : <LockKeyhole className="size-4 shrink-0" />}
-                  <span className="truncate">{item.unlocked ? (item.continueCaseId ? `继续：${item.continueCaseTitle ?? "上次案例"}` : "进入学习") : "输入密码解锁"}</span>
+                  <span className="truncate">{item.unlocked ? (isAdmin ? "进入班级" : item.continueCaseId ? `继续：${item.continueCaseTitle ?? "上次案例"}` : "进入学习") : "输入密码解锁"}</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-1">
                   {isAdmin && (
                     <>
+                      <Button variant="ghost" size="icon" aria-label={`查看${item.name}统计`} onClick={() => navigate(`/classes/${item.id}?tab=stats`)}><BarChart3 /></Button>
                       <Button variant="ghost" size="icon" aria-label={`编辑${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}><Pencil /></Button>
                       <Button variant="ghost" size="icon" aria-label={`删除${item.name}`} className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(item)}><Trash2 /></Button>
                     </>
