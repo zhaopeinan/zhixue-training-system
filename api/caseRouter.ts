@@ -57,7 +57,7 @@ import { getDb } from "./queries/connection";
 import { storage } from "./lib/storage";
 
 async function assertClassMember(classId: number, user: User) {
-  await getAccessibleClass(classId, user.role);
+  await getAccessibleClass(classId, user.role, { userId: user.id });
   if (!(await hasClassAccess(user.id, classId, user.role))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
   }

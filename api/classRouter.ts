@@ -45,12 +45,14 @@ export async function hasClassAccess(userId: number, classId: number, role: "use
   return Boolean(access);
 }
 
-export async function getAccessibleClass(classId: number, role: "user" | "admin") {
+export async function getAccessibleClass(classId: number, role: "user" | "admin", options?: { userId?: number }) {
   const [row] = await getDb().select().from(trainingClasses).where(eq(trainingClasses.id, classId)).limit(1);
-  if (!row || (role !== "admin" && row.status !== "active")) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在或已归档" });
-  }
-  return row;
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在或已结束" });
+  if (role === "admin" || row.status === "active") return row;
+  // Archived classes are closed to new students, but members who already
+  // joined keep access to their materials, submissions and history.
+  if (options?.userId && await hasClassAccess(options.userId, classId, role)) return row;
+  throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在或已结束" });
 }
 
 const classFields = {
@@ -64,15 +66,22 @@ export const classRouter = createRouter({
   list: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
     const allClasses = await db.select().from(trainingClasses).orderBy(desc(trainingClasses.updatedAt));
-    const visible = ctx.user.role === "admin" ? allClasses : allClasses.filter((item) => item.status === "active");
-    const [materialRows, accessRows, caseRows, memberRows, driveRows] = await Promise.all([
+    const accessRows = await db
+      .select({ classId: classAccess.classId, createdAt: classAccess.createdAt, lastSeenAt: classAccess.lastSeenAt })
+      .from(classAccess)
+      .where(eq(classAccess.userId, ctx.user.id));
+    const unlocked = new Set(accessRows.map((item) => item.classId));
+    // Active classes are open to all students. Archived classes disappear for
+    // everyone except members who already joined, who keep their history.
+    const visible = ctx.user.role === "admin"
+      ? allClasses
+      : allClasses.filter((item) => item.status === "active" || unlocked.has(item.id));
+    const [materialRows, caseRows, memberRows, driveRows] = await Promise.all([
       db.select({ id: materials.id, classId: materials.classId }).from(materials),
-      db.select({ classId: classAccess.classId, createdAt: classAccess.createdAt, lastSeenAt: classAccess.lastSeenAt }).from(classAccess).where(eq(classAccess.userId, ctx.user.id)),
       db.select({ id: trainingCases.id, classId: trainingCases.classId, title: trainingCases.title }).from(trainingCases).where(eq(trainingCases.status, "active")),
       db.select({ classId: classAccess.classId, userId: classAccess.userId }).from(classAccess),
       db.select({ classId: driveFolders.classId }).from(driveFiles).innerJoin(driveFolders, eq(driveFiles.folderId, driveFolders.id)),
     ]);
-    const unlocked = new Set(accessRows.map((item) => item.classId));
     const accessAt = new Map(accessRows.map((item) => [item.classId, item.lastSeenAt ?? item.createdAt]));
     const caseCountByClass = new Map<number, number>();
     for (const row of caseRows) caseCountByClass.set(row.classId, (caseCountByClass.get(row.classId) ?? 0) + 1);
@@ -158,7 +167,7 @@ export const classRouter = createRouter({
   get: authedQuery
     .input(z.object({ classId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const row = await getAccessibleClass(input.classId, ctx.user.role);
+      const row = await getAccessibleClass(input.classId, ctx.user.role, { userId: ctx.user.id });
       const db = getDb();
       let access: { createdAt: Date; lastSeenAt: Date | null } | undefined;
       if (ctx.user.role !== "admin") {
@@ -318,7 +327,7 @@ export const classRouter = createRouter({
   announcements: authedQuery
     .input(z.object({ classId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      await getAccessibleClass(input.classId, ctx.user.role);
+      await getAccessibleClass(input.classId, ctx.user.role, { userId: ctx.user.id });
       if (!(await hasClassAccess(ctx.user.id, input.classId, ctx.user.role))) {
         throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
       }

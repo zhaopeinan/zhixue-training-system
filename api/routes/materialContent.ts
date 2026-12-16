@@ -16,7 +16,7 @@ materialContentRoutes.get("/:id", async (c) => {
   const [material] = await getDb().select().from(materials).where(eq(materials.id, materialId)).limit(1);
   if (!material) return c.json({ error: "课件不存在" }, 404);
   try {
-    await getAccessibleClass(material.classId, user.role);
+    await getAccessibleClass(material.classId, user.role, { userId: user.id });
   } catch {
     return c.json({ error: "培训班不存在或已归档" }, 404);
   }

@@ -34,7 +34,7 @@ export default function ClassListPage() {
   const setStatus = trpc.classes.update.useMutation({
     onMutate: ({ classId }) => setStatusPendingId(classId),
     onSuccess: async (_result, input) => {
-      toast.success(input.status === "archived" ? "培训班已归档，学员入口已关闭" : "培训班已恢复，学员可以继续进入");
+      toast.success(input.status === "archived" ? "培训班已结束：新学员不可再加入，已加入学员仍可查看历史" : "培训班已重新开班，学员可以继续进入");
       await Promise.all([utils.classes.list.invalidate(), utils.admin.overview.invalidate()]);
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -63,13 +63,14 @@ export default function ClassListPage() {
     ? [
         { key: "all", label: "全部" },
         { key: "inProgress", label: "进行中" },
-        { key: "archived", label: "已归档" },
+        { key: "archived", label: "已结束" },
       ]
     : [
         { key: "all", label: "全部" },
         { key: "inProgress", label: "进行中" },
         { key: "completed", label: "已完成" },
         { key: "locked", label: "待解锁" },
+        { key: "archived", label: "已结束" },
       ];
   const hasFilter = filter !== "all";
   const emptyTitle = search || hasFilter ? "没有找到匹配的培训班" : isAdmin ? "还没有培训班" : "暂无可用培训班";
@@ -152,7 +153,7 @@ export default function ClassListPage() {
                   <div className="flex items-center gap-2">
                     {!isAdmin && item.caseCount > 0 && item.submittedCaseCount >= item.caseCount && <Badge variant="secondary"><CheckCircle2 />已完成</Badge>}
                     <span className={`flex items-center gap-1.5 text-xs ${item.unlocked ? "text-[oklch(var(--success))]" : "text-muted-foreground"}`}>
-                      <span className="status-dot" />{item.status === "archived" ? "已归档" : item.unlocked ? "可进入" : "待验证"}
+                      <span className="status-dot" />{item.status === "archived" ? "已结束" : item.unlocked ? "可进入" : "待验证"}
                     </span>
                   </div>
                 </div>
@@ -202,7 +203,7 @@ export default function ClassListPage() {
                   {isAdmin && (
                     <>
                       <Button variant="ghost" size="icon" aria-label={`查看${item.name}统计`} onClick={() => navigate(`/classes/${item.id}?tab=stats`)}><BarChart3 /></Button>
-                      <Button variant="ghost" size="icon" aria-label={item.status === "active" ? `归档${item.name}` : `恢复${item.name}`} title={item.status === "active" ? "归档班级" : "恢复班级"} disabled={statusPendingId === item.id} onClick={() => setStatus.mutate({ classId: item.id, name: item.name, category: item.category, description: item.description ?? "", status: item.status === "active" ? "archived" : "active" })}>{statusPendingId === item.id ? <LoaderCircle className="animate-spin" /> : item.status === "active" ? <Archive /> : <RotateCcw />}</Button>
+                      <Button variant="ghost" size="icon" aria-label={item.status === "active" ? `结束${item.name}` : `重新开班${item.name}`} title={item.status === "active" ? "结束班级" : "重新开班"} disabled={statusPendingId === item.id} onClick={() => setStatus.mutate({ classId: item.id, name: item.name, category: item.category, description: item.description ?? "", status: item.status === "active" ? "archived" : "active" })}>{statusPendingId === item.id ? <LoaderCircle className="animate-spin" /> : item.status === "active" ? <Archive /> : <RotateCcw />}</Button>
                       <Button variant="ghost" size="icon" aria-label={`编辑${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}><Pencil /></Button>
                       <Button variant="ghost" size="icon" aria-label={`删除${item.name}`} className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(item)}><Trash2 /></Button>
                     </>

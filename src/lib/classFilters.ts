@@ -24,9 +24,13 @@ export function filterClasses<T extends ClassFilterItem>(
       return true;
     }
 
-    // Archived classes are administrator-only; never surface one to a student
-    // even if a caller passes an unfiltered list.
-    if (item.status === "archived") return false;
+    if (options.filter === "archived") return item.status === "archived" && item.unlocked;
+    if (item.status === "archived") {
+      // Closed classes are visible only to members who already joined.
+      if (!item.unlocked) return false;
+      if (options.filter === "completed") return item.caseCount > 0 && item.submittedCaseCount >= item.caseCount;
+      return options.filter === "all";
+    }
     if (options.filter === "locked") return !item.unlocked;
     if (options.filter === "completed") return item.caseCount > 0 && item.submittedCaseCount >= item.caseCount;
     if (options.filter === "inProgress") return item.unlocked && (item.caseCount === 0 || item.submittedCaseCount < item.caseCount);

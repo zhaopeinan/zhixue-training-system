@@ -152,7 +152,7 @@ export const materialRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await getAccessibleClass(material.classId, ctx.user.role);
+      await getAccessibleClass(material.classId, ctx.user.role, { userId: ctx.user.id });
       if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
         throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
       }
@@ -172,7 +172,7 @@ export const materialRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await getAccessibleClass(material.classId, ctx.user.role);
+      await getAccessibleClass(material.classId, ctx.user.role, { userId: ctx.user.id });
       if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
         throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
       }
@@ -193,7 +193,7 @@ export const materialRouter = createRouter({
       const db = getDb();
       const [material] = await db.select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await getAccessibleClass(material.classId, ctx.user.role);
+      await getAccessibleClass(material.classId, ctx.user.role, { userId: ctx.user.id });
       if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
         throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
       }

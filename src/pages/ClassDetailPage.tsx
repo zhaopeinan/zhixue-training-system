@@ -149,10 +149,11 @@ export default function ClassDetailPage() {
       <header className="mt-5 border-b pb-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-3xl">
-            <div className="flex flex-wrap items-center gap-3"><Badge variant="secondary">{trainingClass.category}</Badge>{trainingClass.status === "archived" && <Badge variant="outline">已归档</Badge>}</div>
+            <div className="flex flex-wrap items-center gap-3"><Badge variant="secondary">{trainingClass.category}</Badge>{trainingClass.status === "archived" && <Badge variant="outline">已结束</Badge>}</div>
             <h1 className="mt-4 text-3xl font-bold tracking-tight">{trainingClass.name}</h1>
             <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{trainingClass.description || "暂无培训简介"}</p>
             <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground"><CalendarDays className="mt-0.5 size-3.5 shrink-0" />培训日期：{trainingClass.trainingDates.length ? formatTrainingDates(trainingClass.trainingDates) : "未设置"}</p>
+            {trainingClass.status === "archived" && <p className="mt-1 text-xs text-muted-foreground">培训班已结束；已加入学员仍可查看历史资料和案例。</p>}
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
             {isAdmin && <Button variant="outline" onClick={() => setShareOpen(true)}><Share2 />分享班级</Button>}

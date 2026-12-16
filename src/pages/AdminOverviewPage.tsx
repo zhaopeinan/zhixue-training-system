@@ -78,7 +78,7 @@ export default function AdminOverviewPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link to={`/classes/${item.id}`} className="truncate text-sm font-semibold hover:text-primary">{item.name}</Link>
-                        {item.status === "archived" && <Badge variant="outline">已归档</Badge>}
+                        {item.status === "archived" && <Badge variant="outline">已结束</Badge>}
                         {item.overdueCaseCount > 0 && <Badge variant="destructive">{item.overdueCaseCount} 个案例已截止</Badge>}
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">{item.memberCount} 名成员 · {item.activeCaseCount} 个开放案例 · {item.materialCount + item.driveFileCount} 个资源 · {item.lastActivityAt ? `最近活动 ${formatDate(item.lastActivityAt)}` : "暂无案例活动"}</p>
@@ -125,7 +125,7 @@ export default function AdminOverviewPage() {
             <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium">班级</th><th className="px-3 py-3 text-right font-medium">成员</th><th className="px-3 py-3 text-right font-medium">开放案例</th><th className="px-3 py-3 font-medium">正式提交率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">未提交</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium"></th></tr></thead>
             <tbody className="divide-y">
               {sortedClasses.map((item) => <tr key={item.id} className="align-middle">
-                <td className="max-w-[240px] px-4 py-3"><div className="flex flex-wrap items-center gap-2"><Link to={`/classes/${item.id}`} className="truncate font-semibold hover:text-primary">{item.name}</Link>{item.status === "archived" && <Badge variant="outline">已归档</Badge>}{item.overdueCaseCount > 0 && <Badge variant="destructive">{item.overdueCaseCount} 已截止</Badge>}</div></td>
+                <td className="max-w-[240px] px-4 py-3"><div className="flex flex-wrap items-center gap-2"><Link to={`/classes/${item.id}`} className="truncate font-semibold hover:text-primary">{item.name}</Link>{item.status === "archived" && <Badge variant="outline">已结束</Badge>}{item.overdueCaseCount > 0 && <Badge variant="destructive">{item.overdueCaseCount} 已截止</Badge>}</div></td>
                 <td className="px-3 py-3 text-right">{item.memberCount}</td>
                 <td className="px-3 py-3 text-right">{item.activeCaseCount}</td>
                 <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>

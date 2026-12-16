@@ -11,7 +11,7 @@ const studentClasses: Array<ClassFilterItem & { id: string }> = [
 
 describe("filterClasses for students", () => {
   it("returns every visible class for the all filter", () => {
-    expect(filterClasses(studentClasses, { role: "user", filter: "all", search: "" })).toHaveLength(4);
+    expect(filterClasses(studentClasses, { role: "user", filter: "all", search: "" })).toHaveLength(5);
   });
 
   it("finds locked classes", () => {
@@ -20,6 +20,10 @@ describe("filterClasses for students", () => {
 
   it("finds unlocked classes that still have work", () => {
     expect(filterClasses(studentClasses, { role: "user", filter: "inProgress", search: "" }).map((item) => item.id)).toEqual(["materials-only", "in-progress"]);
+  });
+
+  it("finds closed classes the student already joined", () => {
+    expect(filterClasses(studentClasses, { role: "user", filter: "archived", search: "" }).map((item) => item.id)).toEqual(["archived"]);
   });
 
   it("finds classes with every case submitted", () => {
