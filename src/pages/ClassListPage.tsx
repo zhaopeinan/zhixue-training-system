@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Archive, ArrowRight, BarChart3, BookOpenText, CalendarDays, CheckCircle2, ChevronRight, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, BarChart3, BookOpenText, CalendarDays, ChevronRight, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -62,14 +62,12 @@ export default function ClassListPage() {
   const filterOptions: Array<{ key: ClassFilter; label: string }> = isAdmin
     ? [
         { key: "all", label: "全部" },
-        { key: "inProgress", label: "开班中" },
+        { key: "inProgress", label: "进行中" },
         { key: "archived", label: "已结束" },
       ]
     : [
         { key: "all", label: "全部" },
-        { key: "locked", label: "待输入密码" },
         { key: "inProgress", label: "进行中" },
-        { key: "completed", label: "案例已交齐" },
         { key: "archived", label: "已结束" },
       ];
   const hasFilter = filter !== "all";
@@ -151,9 +149,8 @@ export default function ClassListPage() {
                 <div className="flex items-center justify-between gap-3">
                   <Badge variant="secondary">{item.category}</Badge>
                   <div className="flex items-center gap-2">
-                    {!isAdmin && item.caseCount > 0 && item.submittedCaseCount >= item.caseCount && <Badge variant="secondary"><CheckCircle2 />案例已交齐</Badge>}
-                    <span className={`flex items-center gap-1.5 text-xs ${item.unlocked ? "text-[oklch(var(--success))]" : "text-muted-foreground"}`}>
-                      <span className="status-dot" />{item.status === "archived" ? "已结束" : item.unlocked ? "可进入" : "待验证"}
+                    <span className={`flex items-center gap-1.5 text-xs ${item.status === "archived" ? "text-muted-foreground" : "text-[oklch(var(--success))]"}`}>
+                      <span className="status-dot" />{item.status === "archived" ? "已结束" : "进行中"}
                     </span>
                   </div>
                 </div>

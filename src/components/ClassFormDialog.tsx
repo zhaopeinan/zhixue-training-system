@@ -134,7 +134,7 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
                   <SelectValue placeholder="请选择培训班状态" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">开班中（学员可选）</SelectItem>
+                  <SelectItem value="active">进行中（学员可选）</SelectItem>
                   <SelectItem value="archived">已结束（新学员不可加入；已加入学员仍可查看）</SelectItem>
                 </SelectContent>
               </Select>

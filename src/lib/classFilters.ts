@@ -1,4 +1,4 @@
-export type ClassFilter = "all" | "inProgress" | "completed" | "locked" | "archived";
+export type ClassFilter = "all" | "inProgress" | "archived";
 
 export type ClassFilterItem = {
   name: string;
@@ -24,16 +24,10 @@ export function filterClasses<T extends ClassFilterItem>(
       return true;
     }
 
+    // Students see open classes and closed classes they already joined; the
+    // class lifecycle is the only status dimension.
     if (options.filter === "archived") return item.status === "archived" && item.unlocked;
-    if (item.status === "archived") {
-      // Closed classes are visible only to members who already joined.
-      if (!item.unlocked) return false;
-      if (options.filter === "completed") return item.caseCount > 0 && item.submittedCaseCount >= item.caseCount;
-      return options.filter === "all";
-    }
-    if (options.filter === "locked") return !item.unlocked;
-    if (options.filter === "completed") return item.caseCount > 0 && item.submittedCaseCount >= item.caseCount;
-    if (options.filter === "inProgress") return item.unlocked && (item.caseCount === 0 || item.submittedCaseCount < item.caseCount);
+    if (options.filter === "inProgress") return item.status === "active";
     return true;
   });
 }
