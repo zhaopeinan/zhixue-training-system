@@ -53,6 +53,7 @@ import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
 import { writeAuditLog } from "./lib/audit";
+import { caseResultFileKeys } from "./lib/caseFiles";
 import { getDb } from "./queries/connection";
 import { storage } from "./lib/storage";
 
@@ -91,19 +92,6 @@ function emptyCaseData(caseType: TrainingCase["caseType"]) {
   if (caseType === "meeting_minutes") return emptyMeetingMinutesData();
   if (isWorkbuddyArtifactCase(caseType)) return emptyWorkbuddyArtifactData();
   return emptyTitleEvaluationData();
-}
-
-function resultFileKey(caseType: TrainingCase["caseType"], data: unknown) {
-  try {
-    if (caseType === "deep_research") return normalizeDeepResearchData(data).resultFile?.fileKey ?? null;
-    if (caseType === "ppt_generation") return normalizePptGenerationData(data).resultFile?.fileKey ?? null;
-    if (caseType === "video_animation") return normalizeVideoAnimationData(data).resultFile?.fileKey ?? null;
-    if (caseType === "meeting_minutes") return normalizeMeetingMinutesData(data).resultFile?.fileKey ?? null;
-    if (isWorkbuddyArtifactCase(caseType)) return normalizeWorkbuddyArtifactData(data).resultFile?.fileKey ?? null;
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 function normalizeCaseData(caseType: TrainingCase["caseType"], data: unknown) {
@@ -822,7 +810,7 @@ export const caseRouter = createRouter({
       const clearing = input.decision === "cleared";
       const nextStatus = input.decision === "approved" ? "reviewed" : "returned";
       const now = new Date();
-      const fileKey = clearing ? resultFileKey(row.caseType, row.submission.data) : null;
+      const fileKeys = clearing ? caseResultFileKeys(row.submission.data) : [];
       const [result] = await db.update(caseSubmissions).set({
         status: nextStatus,
         reviewComment: comment || null,
@@ -832,7 +820,7 @@ export const caseRouter = createRouter({
         ...(clearing ? { data: emptyCaseData(row.caseType), progress: 0, submittedAt: null } : {}),
       }).where(and(eq(caseSubmissions.id, input.submissionId), eq(caseSubmissions.status, "submitted")));
       if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "提交记录已变化，请刷新后重试" });
-      if (fileKey) await storage.deleteFile({ fileKey }).catch(() => undefined);
+      await Promise.all(fileKeys.map((fileKey) => storage.deleteFile({ fileKey }).catch(() => undefined)));
       await writeAuditLog({
         actorId: ctx.user.id,
         action: "submission.review",

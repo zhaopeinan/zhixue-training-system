@@ -2,7 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { desc, eq, or } from "drizzle-orm";
 import { phoneSchema, strongPasswordSchema } from "@contracts/auth";
-import { sessions, users } from "@db/schema";
+import { caseSubmissions, driveFiles, sessions, users } from "@db/schema";
 import { createRouter, publicQuery } from "./middleware";
 import { authedQuery } from "./auth/procedures";
 import { hashPassword, verifyPassword } from "./auth/password";
@@ -11,6 +11,8 @@ import { ensureInitialAdmin } from "./auth/bootstrap";
 import { createLoginCaptcha, verifyLoginCaptcha } from "./auth/captcha";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./auth/loginSecurity";
 import { writeAuditLog } from "./lib/audit";
+import { caseResultFileKeys } from "./lib/caseFiles";
+import { storage } from "./lib/storage";
 import { getDb } from "./queries/connection";
 
 export const authRouter = createRouter({
@@ -136,6 +138,40 @@ export const userRouter = createRouter({
         targetType: "user",
         targetId: input.userId,
         detail: "管理员重置密码并清除会话",
+      });
+      return { ok: true };
+    }),
+
+  remove: authedQuery
+    .input(z.object({ userId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      if (input.userId === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "不能删除当前管理员账号" });
+      const db = getDb();
+      const [target] = await db.select().from(users).where(eq(users.id, input.userId)).limit(1);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
+      if (target.role === "admin") throw new TRPCError({ code: "BAD_REQUEST", message: "管理员账号不能在此删除" });
+      const [driveFileRows, submissionRows] = await Promise.all([
+        db.select({ fileKey: driveFiles.fileKey }).from(driveFiles).where(eq(driveFiles.uploadedBy, input.userId)),
+        db.select({ data: caseSubmissions.data }).from(caseSubmissions).where(eq(caseSubmissions.userId, input.userId)),
+      ]);
+      const fileKeys = [
+        ...driveFileRows.map((item) => item.fileKey),
+        ...submissionRows.flatMap((item) => caseResultFileKeys(item.data)),
+      ];
+      await db.transaction(async (tx) => {
+        // driveFiles.uploadedBy is restrictive, so remove the user's files
+        // before the user row. Other student-owned rows cascade.
+        await tx.delete(driveFiles).where(eq(driveFiles.uploadedBy, input.userId));
+        await tx.delete(users).where(eq(users.id, input.userId));
+      });
+      await Promise.all(fileKeys.map((fileKey) => storage.deleteFile({ fileKey }).catch(() => undefined)));
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "user.delete",
+        targetType: "user",
+        targetId: input.userId,
+        detail: `删除账号：${target.name}`,
       });
       return { ok: true };
     }),

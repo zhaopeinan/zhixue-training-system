@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { KeyRound, Search, UserCheck, UserX, UsersRound } from "lucide-react";
+import { KeyRound, Search, Trash2, UserCheck, UserX, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,7 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null);
   const [statusTarget, setStatusTarget] = useState<ManagedUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
   const [newPassword, setNewPassword] = useState("");
 
   const setStatus = trpc.users.setStatus.useMutation({
@@ -27,6 +28,14 @@ export default function AdminUsersPage() {
       toast.success(variables.status === "active" ? "账号已启用" : "账号已停用并退出登录");
       await utils.users.list.invalidate();
       setStatusTarget(null);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const remove = trpc.users.remove.useMutation({
+    onSuccess: async () => {
+      toast.success("账号已删除");
+      setDeleteTarget(null);
+      await Promise.all([utils.users.list.invalidate(), utils.admin.overview.invalidate(), utils.classes.list.invalidate()]);
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -104,6 +113,7 @@ export default function AdminUsersPage() {
                     <Button variant={item.status === "active" ? "ghost" : "outline"} size="sm" className={item.status === "active" ? "text-destructive" : "text-primary"} onClick={() => setStatusTarget(item)} disabled={isSelf}>
                       {item.status === "active" ? <><UserX />停用</> : <><UserCheck />启用</>}
                     </Button>
+                    <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(item)} disabled={isSelf || item.role === "admin"} title={item.role === "admin" ? "管理员账号不能在此删除" : undefined}><Trash2 />删除</Button>
                   </div>
                 </article>
               );
@@ -121,6 +131,16 @@ export default function AdminUsersPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除账号“{deleteTarget?.name}”？</AlertDialogTitle>
+            <AlertDialogDescription>将永久删除该账号、登录状态、班级访问记录、案例提交记录及其上传的文件。此操作不可撤销。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={remove.isPending}>取消</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deleteTarget && remove.mutate({ userId: deleteTarget.id })} disabled={remove.isPending}>{remove.isPending ? "正在删除…" : "确认删除"}</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={Boolean(statusTarget)} onOpenChange={(open) => { if (!open) setStatusTarget(null); }}>
         <AlertDialogContent>
