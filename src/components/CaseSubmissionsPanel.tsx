@@ -126,7 +126,7 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
             {item.reviewComment && <p className="mt-1 text-xs leading-5 text-muted-foreground">复核意见：{item.reviewComment}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {item.status === "submitted" && item.submissionId && <Button size="sm" onClick={() => setReviewTarget({ submissionId: item.submissionId!, name: item.name })}><ClipboardCheck />复核</Button>}
+            {item.status === "submitted" && item.submissionId && <Button size="sm" title="可选择通过、驳回保留内容或清空重填" onClick={() => setReviewTarget({ submissionId: item.submissionId!, name: item.name })}><ClipboardCheck />复核/驳回</Button>}
             {item.submissionId ? <Button variant="outline" className="shrink-0" onClick={() => setSelectedSubmissionId(item.submissionId)}><Eye />查看{resultLabel}</Button> : <span className="inline-flex min-h-11 items-center gap-2 text-xs text-muted-foreground"><FileClock className="size-4" />等待学员开始</span>}
           </div>
         </article>)}

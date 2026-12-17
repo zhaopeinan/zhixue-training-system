@@ -26,7 +26,7 @@ export default function AdminSubmissionsPage() {
       <header className="mt-5 border-b pb-7">
         <p className="text-sm font-semibold text-primary">学员提交</p>
         <h1 className="mt-1 break-words text-2xl font-bold tracking-tight sm:text-3xl">{formatCaseTitle(item.title, item.caseNumber)}</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">查看学员填写情况、筛选并导出提交记录；对已提交成果可直接复核。</p>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">查看学员填写情况、筛选并导出提交记录；点击「复核/驳回」可选择通过、驳回保留内容或清空后让学员重填。</p>
       </header>
       <CaseSubmissionsPanel key={item.id} caseId={item.id} caseType={item.caseType} caseTitle={formatCaseTitle(item.title, item.caseNumber)} workbuddyDownloadUrl={item.workbuddyDownloadUrl} onClose={() => navigate(backPath)} />
     </div>

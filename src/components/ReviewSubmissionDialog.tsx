@@ -31,7 +31,7 @@ export function ReviewSubmissionDialog({
     <Dialog open={open} onOpenChange={(next) => { if (!pending) onOpenChange(next); }}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>复核 {studentName} 的{resultLabel}</DialogTitle>
+          <DialogTitle>复核/驳回 {studentName} 的{resultLabel}</DialogTitle>
           <DialogDescription>通过后成果保持“已提交”并锁定；驳回保留内容，学员可修改后重新提交；清空会删除本次填写和上传文件，让学员从空白重新填写。</DialogDescription>
         </DialogHeader>
 
