@@ -321,14 +321,6 @@ export function TitleEvaluationForm({ initialData, status, reviewComment, readOn
     setActiveSection(id);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
-    const tab = document.getElementById(`case-tab-${id}`);
-    const scroller = tab?.closest<HTMLElement>("[data-case-tab-scroller]");
-    if (tab && scroller) {
-      const tabRect = tab.getBoundingClientRect();
-      const scrollerRect = scroller.getBoundingClientRect();
-      const left = scroller.scrollLeft + tabRect.left - scrollerRect.left - (scroller.clientWidth - tabRect.width) / 2;
-      scroller.scrollTo({ left: Math.max(0, left), behavior });
-    }
     document.getElementById("case-form-tabs")?.scrollIntoView({ behavior, block: "start" });
   }
   function sectionErrors(id: string) { return Object.keys(errors).filter((path) => sectionForKey[path.split(".")[0]] === id).length; }
@@ -440,8 +432,7 @@ export function TitleEvaluationForm({ initialData, status, reviewComment, readOn
             </div>
             <span className="shrink-0 text-xs font-medium text-muted-foreground">第 {activeIndex + 1} / {sections.length} 部分</span>
           </div>
-          <div data-case-tab-scroller className="overflow-x-auto pb-1 [scrollbar-width:thin]">
-            <TabsList aria-label="职称申报表单部分" className="flex h-auto w-max min-w-full justify-start gap-1.5 bg-transparent p-0">
+          <TabsList aria-label="职称申报表单部分" className="grid h-auto w-full grid-cols-2 gap-1.5 bg-transparent p-0 sm:grid-cols-3">
               {sections.map((section, index) => {
                 const count = sectionErrors(section.id);
                 return (
@@ -451,16 +442,15 @@ export function TitleEvaluationForm({ initialData, status, reviewComment, readOn
                     id={`case-tab-${section.id}`}
                     aria-controls={`case-panel-${section.id}`}
                     aria-label={`${index + 1}. ${section.label}${count ? `，${count} 项待补全` : ""}`}
-                    className="group min-h-12 min-w-32 flex-none cursor-pointer justify-start gap-2 rounded-lg border border-transparent px-3 py-2 text-left text-xs text-muted-foreground hover:bg-secondary/60 hover:text-foreground data-[state=active]:border-primary/15 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm sm:min-w-36"
+                    className="group flex min-h-12 w-full min-w-0 cursor-pointer items-start justify-start gap-2 rounded-lg border border-transparent px-3 py-2 text-left text-xs text-muted-foreground hover:bg-secondary/60 hover:text-foreground data-[state=active]:border-primary/15 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
                   >
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-bold text-primary group-data-[state=active]:bg-primary-foreground/15 group-data-[state=active]:text-primary-foreground">{String(index + 1).padStart(2, "0")}</span>
-                    <span className="leading-4">{section.label}</span>
+                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-bold text-primary group-data-[state=active]:bg-primary-foreground/15 group-data-[state=active]:text-primary-foreground">{String(index + 1).padStart(2, "0")}</span>
+                    <span className="min-w-0 flex-1 leading-4">{section.label}</span>
                     {count > 0 && <span className="ml-auto flex size-5 shrink-0 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground" aria-hidden="true">{count}</span>}
                   </TabsTrigger>
                 );
               })}
             </TabsList>
-          </div>
         </div>
 
         {attempted && Object.keys(errors).length > 0 && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4"><div className="flex items-start gap-3"><AlertCircle className="mt-0.5 size-5 shrink-0 text-destructive" /><div><p className="text-sm font-bold">还有 {Object.keys(errors).length} 项需要补全</p><p className="mt-1 text-xs leading-5 text-muted-foreground">已为你定位到第一个缺漏部分。草稿仍可保存，全部完成后才能正式提交。</p></div></div></div>}
