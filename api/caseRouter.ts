@@ -2,7 +2,7 @@ import { z, ZodError } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { caseSubmissions, caseTemplates, classAccess, trainingCases, users, type TrainingCase, type User } from "@db/schema";
-import { normalizeTitleEvaluationData, titleEvaluationProgress, titleEvaluationSchema, titleEvaluationSubmissionSchema } from "@contracts/titleEvaluation";
+import { emptyTitleEvaluationData, normalizeTitleEvaluationData, titleEvaluationProgress, titleEvaluationSchema, titleEvaluationSubmissionSchema } from "@contracts/titleEvaluation";
 import { isSubmissionLocked, stripCaseNumber } from "@contracts/cases";
 import {
   emptyVideoAnimationData,
@@ -83,6 +83,28 @@ function requireCaseType(item: TrainingCase, caseType: TrainingCase["caseType"])
 // A resubmission keeps the previous comment so the student can still read the
 // feedback, but the review timestamp/author belong to the new pending review.
 const clearReview = { reviewedAt: null, reviewedBy: null };
+
+function emptyCaseData(caseType: TrainingCase["caseType"]) {
+  if (caseType === "deep_research") return emptyDeepResearchData();
+  if (caseType === "ppt_generation") return emptyPptGenerationData();
+  if (caseType === "video_animation") return emptyVideoAnimationData();
+  if (caseType === "meeting_minutes") return emptyMeetingMinutesData();
+  if (isWorkbuddyArtifactCase(caseType)) return emptyWorkbuddyArtifactData();
+  return emptyTitleEvaluationData();
+}
+
+function resultFileKey(caseType: TrainingCase["caseType"], data: unknown) {
+  try {
+    if (caseType === "deep_research") return normalizeDeepResearchData(data).resultFile?.fileKey ?? null;
+    if (caseType === "ppt_generation") return normalizePptGenerationData(data).resultFile?.fileKey ?? null;
+    if (caseType === "video_animation") return normalizeVideoAnimationData(data).resultFile?.fileKey ?? null;
+    if (caseType === "meeting_minutes") return normalizeMeetingMinutesData(data).resultFile?.fileKey ?? null;
+    if (isWorkbuddyArtifactCase(caseType)) return normalizeWorkbuddyArtifactData(data).resultFile?.fileKey ?? null;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function normalizeCaseData(caseType: TrainingCase["caseType"], data: unknown) {
   if (caseType === "deep_research") return normalizeDeepResearchData(data);
@@ -777,13 +799,13 @@ export const caseRouter = createRouter({
   reviewSubmission: adminQuery
     .input(z.object({
       submissionId: z.number().int().positive(),
-      decision: z.enum(["approved", "returned"]),
+      decision: z.enum(["approved", "returned", "cleared"]),
       comment: z.string().trim().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const [row] = await db
-        .select({ submission: caseSubmissions, classId: trainingCases.classId })
+        .select({ submission: caseSubmissions, classId: trainingCases.classId, caseType: trainingCases.caseType })
         .from(caseSubmissions)
         .innerJoin(trainingCases, eq(caseSubmissions.caseId, trainingCases.id))
         .where(eq(caseSubmissions.id, input.submissionId))
@@ -794,27 +816,31 @@ export const caseRouter = createRouter({
         throw new TRPCError({ code: "CONFLICT", message: "该提交当前不在待复核状态" });
       }
       const comment = input.comment?.trim() ?? "";
-      if (input.decision === "returned" && !comment) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "退回时请填写修改意见" });
+      if (input.decision !== "approved" && !comment) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "驳回或清空时请填写修改意见" });
       }
+      const clearing = input.decision === "cleared";
       const nextStatus = input.decision === "approved" ? "reviewed" : "returned";
       const now = new Date();
+      const fileKey = clearing ? resultFileKey(row.caseType, row.submission.data) : null;
       const [result] = await db.update(caseSubmissions).set({
         status: nextStatus,
         reviewComment: comment || null,
         reviewedAt: now,
         reviewedBy: ctx.user.id,
         updatedAt: now,
+        ...(clearing ? { data: emptyCaseData(row.caseType), progress: 0, submittedAt: null } : {}),
       }).where(and(eq(caseSubmissions.id, input.submissionId), eq(caseSubmissions.status, "submitted")));
       if (!result.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "提交记录已变化，请刷新后重试" });
+      if (fileKey) await storage.deleteFile({ fileKey }).catch(() => undefined);
       await writeAuditLog({
         actorId: ctx.user.id,
         action: "submission.review",
         targetType: "submission",
         targetId: input.submissionId,
-        detail: nextStatus === "reviewed" ? "复核通过" : `退回修改：${comment.slice(0, 300)}`,
+        detail: nextStatus === "reviewed" ? "复核通过" : clearing ? `清空并驳回：${comment.slice(0, 300)}` : `驳回（保留内容）：${comment.slice(0, 300)}`,
       });
-      return { ok: true, status: nextStatus, reviewedAt: now };
+      return { ok: true, status: nextStatus, reviewedAt: now, cleared: clearing };
     }),
 
   submissionDetail: adminQuery.input(z.object({ submissionId: z.number().int().positive() })).query(async ({ input }) => {

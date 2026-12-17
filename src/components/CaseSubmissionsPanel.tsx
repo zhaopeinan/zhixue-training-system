@@ -39,8 +39,8 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
   const submissionsQuery = trpc.cases.submissions.useQuery({ caseId }, { retry: false });
   const detailQuery = trpc.cases.submissionDetail.useQuery({ submissionId: selectedSubmissionId ?? 0 }, { enabled: Boolean(selectedSubmissionId), retry: false });
   const review = trpc.cases.reviewSubmission.useMutation({
-    onSuccess: async () => {
-      toast.success("复核结果已保存");
+    onSuccess: async (result, variables) => {
+      toast.success(result.cleared ? "已清空内容并驳回" : variables.decision === "returned" ? "已驳回，内容已保留" : "复核通过");
       setReviewTarget(null);
       await Promise.all([
         utils.cases.submissions.invalidate({ caseId }),
