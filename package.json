@@ -104,7 +104,7 @@
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^4.0.16"
+    "vitest": "^5.1.2"
   },
   "description": "知学 ZhiXue — 面向真实培训场景的全栈学习与实训平台",
   "license": "MIT",
