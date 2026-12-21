@@ -7,10 +7,12 @@ import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { StudentPreviewBanner } from "@/components/StudentPreviewBanner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage } from "@/lib/format";
 import { readPdfProgress, savePdfProgress } from "@/lib/pdfProgress";
 import { getSessionToken } from "@/lib/session";
+import { isStudentPreview, withStudentPreview, withoutStudentPreview } from "@/lib/studentPreview";
 import { trpc } from "@/providers/trpc";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -21,12 +23,13 @@ export default function PdfReaderPage() {
   const materialId = Number(rawId);
   const [searchParams] = useSearchParams();
   const classId = Number(searchParams.get("classId"));
-  const backPath = Number.isInteger(classId) && classId > 0 ? `/classes/${classId}?tab=materials` : "/classes";
   const navigate = useNavigate();
   const { user } = useCurrentUser();
+  const previewAsStudent = isStudentPreview(searchParams, user?.role === "admin");
+  const backPath = Number.isInteger(classId) && classId > 0 ? withStudentPreview(`/classes/${classId}?tab=materials`, previewAsStudent) : "/classes";
   const utils = trpc.useUtils();
-  const fileQuery = trpc.materials.url.useQuery({ materialId, download: false }, { enabled: Number.isInteger(materialId) && materialId > 0, retry: false, staleTime: 5 * 60_000 });
-  const progressQuery = trpc.materials.progress.useQuery({ materialId }, { enabled: Number.isInteger(materialId) && materialId > 0, retry: false, staleTime: 30_000 });
+  const fileQuery = trpc.materials.url.useQuery({ materialId, download: false, asStudent: previewAsStudent }, { enabled: Boolean(user) && Number.isInteger(materialId) && materialId > 0, retry: false, staleTime: 5 * 60_000 });
+  const progressQuery = trpc.materials.progress.useQuery({ materialId, asStudent: previewAsStudent }, { enabled: Boolean(user) && Number.isInteger(materialId) && materialId > 0, retry: false, staleTime: 30_000 });
   const saveProgress = trpc.materials.saveProgress.useMutation({
     onSuccess: (data) => {
       utils.materials.progress.setData({ materialId }, { page: data.page, totalPages: data.totalPages, completedAt: data.completedAt, updatedAt: new Date() });
@@ -126,14 +129,14 @@ export default function PdfReaderPage() {
   // Restore the bookmark once both the document and the current user are known.
   useEffect(() => {
     if (restoredProgress.current || numPages <= 0 || !user?.id || !progressReady) return;
-    const saved = progressQuery.data ? progressQuery.data.page : readPdfProgress(user.id, materialId);
+    const saved = previewAsStudent ? null : progressQuery.data ? progressQuery.data.page : readPdfProgress(user.id, materialId);
     if (saved && saved > 1) {
       const target = Math.min(saved, numPages);
       restoringToPage.current = target;
       setCurrentPage(target);
     }
     restoredProgress.current = true;
-  }, [materialId, numPages, progressQuery.data, progressReady, user?.id]);
+  }, [materialId, numPages, previewAsStudent, progressQuery.data, progressReady, user?.id]);
 
   // Persist to the database (cross-device) and to localStorage (instant fallback).
   useEffect(() => {
@@ -142,12 +145,13 @@ export default function PdfReaderPage() {
       if (currentPage !== restoringToPage.current) return;
       restoringToPage.current = null;
     }
+    if (previewAsStudent) return;
     savePdfProgress(user?.id, materialId, currentPage);
     const timeout = window.setTimeout(() => {
       saveProgressRef.current({ materialId, page: currentPage, totalPages: numPages });
     }, 600);
     return () => window.clearTimeout(timeout);
-  }, [currentPage, materialId, numPages, user?.id]);
+  }, [currentPage, materialId, numPages, previewAsStudent, user?.id]);
 
   useEffect(() => {
     setPageInput(String(currentPage));
@@ -248,7 +252,7 @@ export default function PdfReaderPage() {
   async function download() {
     setDownloading(true);
     try {
-      const result = await utils.materials.url.fetch({ materialId, download: true });
+      const result = await utils.materials.url.fetch({ materialId, download: true, asStudent: previewAsStudent });
       const anchor = document.createElement("a");
       anchor.href = result.url;
       anchor.download = result.fileName;
@@ -273,6 +277,7 @@ export default function PdfReaderPage() {
       <div className="fixed inset-x-0 top-0 z-[110] h-0.5 bg-slate-200" aria-hidden="true">
         <div className="loading-track h-full w-full bg-primary" style={{ transform: `scaleX(${progress})`, opacity: progress >= 1 ? 0 : 1 }} />
       </div>
+      {previewAsStudent && <div className="z-20 shrink-0 border-b border-amber-200 bg-white px-2 pt-2 sm:px-4"><StudentPreviewBanner onExit={() => navigate(withoutStudentPreview(Number.isInteger(classId) && classId > 0 ? `/classes/${classId}?tab=materials&preview=student` : "/classes"))} /></div>}
       <header className="z-20 flex min-h-16 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 sm:px-4">
         <Button variant="ghost" size="icon" className={controlClass} onClick={() => navigate(backPath)} aria-label="返回培训课件"><ArrowLeft /></Button>
         <div className="min-w-0 flex-1 px-1">
@@ -317,7 +322,7 @@ export default function PdfReaderPage() {
                   return;
                 }
                 documentLoadedRef.current = true;
-                const saved = progressQuery.data ? progressQuery.data.page : (user?.id ? readPdfProgress(user.id, materialId) : null);
+                const saved = previewAsStudent ? null : progressQuery.data ? progressQuery.data.page : (user?.id ? readPdfProgress(user.id, materialId) : null);
                 const target = saved && saved > 1 ? Math.min(saved, pages) : 1;
                 restoringToPage.current = target !== 1 ? target : null;
                 setCurrentPage(target);

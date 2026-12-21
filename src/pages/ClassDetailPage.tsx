@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CalendarDays, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Share2, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CalendarDays, CheckCircle2, ClipboardList, Download, Eye, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Share2, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -12,6 +12,7 @@ import { ClassCases } from "@/components/ClassCases";
 import { ClassDrive } from "@/components/ClassDrive";
 import { ClassMembers } from "@/components/ClassMembers";
 import { ClassFormDialog, type EditableClass } from "@/components/ClassFormDialog";
+import { StudentPreviewBanner } from "@/components/StudentPreviewBanner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +25,7 @@ import { filterMaterials, moveItem } from "@/lib/materialList";
 import { readPdfProgress } from "@/lib/pdfProgress";
 import { handleTabListKeyDown } from "@/lib/tabKeyboard";
 import { resolveClassSection, visibleClassSections, type ClassSection } from "@/lib/classSections";
+import { isStudentPreview, withStudentPreview, withoutStudentPreview } from "@/lib/studentPreview";
 import { trpc } from "@/providers/trpc";
 
 type MaterialItem = { id: number; title: string; fileName: string; fileSize: number; createdAt: Date };
@@ -35,7 +37,10 @@ export default function ClassDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const utils = trpc.useUtils();
-  const query = trpc.classes.get.useQuery({ classId }, { enabled: Number.isInteger(classId) && classId > 0, retry: false });
+  const isAdmin = user?.role === "admin";
+  const previewAsStudent = isStudentPreview(searchParams, Boolean(isAdmin));
+  const canManage = Boolean(isAdmin) && !previewAsStudent;
+  const query = trpc.classes.get.useQuery({ classId, asStudent: previewAsStudent }, { enabled: Boolean(user) && Number.isInteger(classId) && classId > 0, retry: false });
   const [password, setPassword] = useState("");
   const [unlockError, setUnlockError] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -51,16 +56,15 @@ export default function ClassDetailPage() {
     const tab = searchParams.get("tab");
     return tab === "drive" || tab === "cases" || tab === "stats" || tab === "members" ? tab : "materials";
   });
-  const isAdmin = user?.role === "admin";
   useEffect(() => {
     if (!query.data?.unlocked) return;
     const next = resolveClassSection(section, visibleClassSections({
-      isAdmin: Boolean(isAdmin),
+      isAdmin: canManage,
       materialsEnabled: query.data.materialsEnabled,
       driveEnabled: query.data.driveEnabled,
     }));
     if (next !== section) setSection(next);
-  }, [isAdmin, query.data, section]);
+  }, [canManage, query.data, section]);
   const setSections = trpc.classes.setSections.useMutation({
     onSuccess: async (result) => {
       toast.success(`培训课件${result.materialsEnabled ? "已开放" : "已关闭"}，班级网盘${result.driveEnabled ? "已开放" : "已关闭"}`);
@@ -113,7 +117,7 @@ export default function ClassDetailPage() {
   async function download(materialId: number) {
     setDownloadId(materialId);
     try {
-      const result = await utils.materials.url.fetch({ materialId, download: true });
+      const result = await utils.materials.url.fetch({ materialId, download: true, asStudent: previewAsStudent });
       const anchor = document.createElement("a");
       anchor.href = result.url;
       anchor.download = result.fileName;
@@ -134,7 +138,7 @@ export default function ClassDetailPage() {
 
   const trainingClass = query.data;
   const visibleSections = visibleClassSections({
-    isAdmin: Boolean(isAdmin),
+    isAdmin: canManage,
     materialsEnabled: trainingClass.materialsEnabled,
     driveEnabled: trainingClass.driveEnabled,
   });
@@ -158,7 +162,7 @@ export default function ClassDetailPage() {
   }
 
   const visibleMaterials = filterMaterials(trainingClass.materials, materialSearch);
-  const canReorder = isAdmin && !materialSearch.trim();
+  const canReorder = canManage && !materialSearch.trim();
 
   function moveMaterial(index: number, direction: -1 | 1) {
     if (reordering) return;
@@ -170,6 +174,7 @@ export default function ClassDetailPage() {
   return (
     <div className="page-container">
       <Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary print:hidden"><ArrowLeft />全部培训班</Link>
+      {previewAsStudent && <div className="mt-5"><StudentPreviewBanner onExit={() => navigate(withoutStudentPreview(`/classes/${classId}${searchParams.get("tab") ? `?tab=${searchParams.get("tab")}` : ""}`))} /></div>}
       <header className="mt-5 border-b pb-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-3xl">
@@ -180,24 +185,25 @@ export default function ClassDetailPage() {
             {trainingClass.status === "archived" && <p className="mt-1 text-xs text-muted-foreground">培训班已结束；已加入学员仍可查看历史资料和案例。</p>}
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
-            {isAdmin && <Button variant="outline" onClick={() => setShareOpen(true)}><Share2 />分享班级</Button>}
-            {isAdmin && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />编辑班级</Button>}
-            {isAdmin && section === "materials" && <Button onClick={() => setUploadOpen(true)}><Upload />上传课件</Button>}
+            {canManage && <Button variant="outline" onClick={() => setShareOpen(true)}><Share2 />分享班级</Button>}
+            {canManage && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />编辑班级</Button>}
+            {canManage && <Button variant="outline" onClick={() => navigate(withStudentPreview(`/classes/${classId}${section !== "materials" ? `?tab=${section}` : ""}`, true))}><Eye />以学员身份查看</Button>}
+            {canManage && section === "materials" && <Button onClick={() => setUploadOpen(true)}><Upload />上传课件</Button>}
           </div>
         </div>
       </header>
 
-      <ClassAnnouncements classId={classId} isAdmin={isAdmin} />
+      <ClassAnnouncements classId={classId} isAdmin={canManage} />
 
       <div className="mt-7 flex overflow-x-auto border-b print:hidden" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
-        {visibleSections.includes("materials") && <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件{isAdmin && !trainingClass.materialsEnabled && <Badge variant="outline">未开放</Badge>}</button>}
+        {visibleSections.includes("materials") && <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件{canManage && !trainingClass.materialsEnabled && <Badge variant="outline">未开放</Badge>}</button>}
         <button type="button" role="tab" aria-selected={section === "cases"} tabIndex={section === "cases" ? 0 : -1} onClick={() => setSection("cases")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
-        {visibleSections.includes("drive") && <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘{isAdmin && !trainingClass.driveEnabled && <Badge variant="outline">未开放</Badge>}</button>}
-        {isAdmin && <button type="button" role="tab" aria-selected={section === "stats"} tabIndex={section === "stats" ? 0 : -1} onClick={() => setSection("stats")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "stats" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BarChart3 className="size-4" />班级统计</button>}
-        {isAdmin && <button type="button" role="tab" aria-selected={section === "members"} tabIndex={section === "members" ? 0 : -1} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
+        {visibleSections.includes("drive") && <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘{canManage && !trainingClass.driveEnabled && <Badge variant="outline">未开放</Badge>}</button>}
+        {canManage && <button type="button" role="tab" aria-selected={section === "stats"} tabIndex={section === "stats" ? 0 : -1} onClick={() => setSection("stats")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "stats" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BarChart3 className="size-4" />班级统计</button>}
+        {canManage && <button type="button" role="tab" aria-selected={section === "members"} tabIndex={section === "members" ? 0 : -1} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
       </div>
 
-      {isAdmin && (section === "materials" || section === "drive") && (
+      {canManage && (section === "materials" || section === "drive") && (
         <div className="mt-5 flex flex-col gap-3 rounded-lg border bg-secondary/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
           <div>
             <p className="text-sm font-semibold">{section === "materials" ? "向学员开放培训课件" : "向学员开放班级网盘"}</p>
@@ -219,7 +225,7 @@ export default function ClassDetailPage() {
       <section className="mt-7" aria-labelledby="materials-heading">
         <div className="flex items-center justify-between">
           <div><h2 id="materials-heading" className="text-lg font-bold">培训材料</h2><p className="mt-1 text-xs text-muted-foreground">{materialSearch.trim() ? `显示 ${visibleMaterials.length} / ${trainingClass.materials.length} 份 PDF` : `共 ${trainingClass.materials.length} 份 PDF，全部归属于当前培训班`}</p></div>
-          {isAdmin && trainingClass.materials.length > 0 && <Button variant="outline" size="sm" onClick={() => setUploadOpen(true)}><Plus />添加</Button>}
+          {canManage && trainingClass.materials.length > 0 && <Button variant="outline" size="sm" onClick={() => setUploadOpen(true)}><Plus />添加</Button>}
         </div>
 
         {trainingClass.materials.length > 0 && (
@@ -228,7 +234,7 @@ export default function ClassDetailPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input className="form-input pl-10" placeholder="搜索课件标题或文件名" value={materialSearch} onChange={(event) => setMaterialSearch(event.target.value)} aria-label="搜索课件" />
             </div>
-            {isAdmin && materialSearch.trim() && <p className="mt-2 text-xs text-muted-foreground">清除搜索后可调整课件顺序。</p>}
+            {canManage && materialSearch.trim() && <p className="mt-2 text-xs text-muted-foreground">清除搜索后可调整课件顺序。</p>}
           </div>
         )}
 
@@ -236,8 +242,8 @@ export default function ClassDetailPage() {
           <div className="mt-5 flex flex-col items-center rounded-lg border border-dashed py-20 text-center">
             <FileText className="size-9 text-muted-foreground" />
             <p className="mt-4 font-semibold">这个培训班还没有课件</p>
-            <p className="mt-2 text-sm text-muted-foreground">{isAdmin ? "上传第一份 PDF，学员即可开始阅读。" : "请等待管理员上传材料。"}</p>
-            {isAdmin && <Button className="mt-5" onClick={() => setUploadOpen(true)}><Upload />上传 PDF</Button>}
+            <p className="mt-2 text-sm text-muted-foreground">{canManage ? "上传第一份 PDF，学员即可开始阅读。" : "请等待管理员上传材料。"}</p>
+            {canManage && <Button className="mt-5" onClick={() => setUploadOpen(true)}><Upload />上传 PDF</Button>}
           </div>
         ) : visibleMaterials.length === 0 ? (
           <div className="mt-5 flex flex-col items-center rounded-lg border border-dashed py-16 text-center">
@@ -250,18 +256,18 @@ export default function ClassDetailPage() {
           <div className="mt-5 divide-y rounded-lg border bg-card px-4 sm:px-6">
             {visibleMaterials.map((material) => {
               const serverPage = material.progressPage ?? null;
-              const savedPage = serverPage !== null ? (serverPage > 1 ? serverPage : null) : readPdfProgress(user?.id, material.id);
-              const completed = Boolean(material.progressCompletedAt);
+              const savedPage = previewAsStudent ? null : serverPage !== null ? (serverPage > 1 ? serverPage : null) : readPdfProgress(user?.id, material.id);
+              const completed = previewAsStudent ? false : Boolean(material.progressCompletedAt);
               const fullIndex = trainingClass.materials.findIndex((entry) => entry.id === material.id);
-              const isNew = material.isNew;
+              const isNew = previewAsStudent ? false : material.isNew;
               return (
               <article key={material.id} className="flex flex-col gap-4 py-5 md:flex-row md:items-center">
-                <button type="button" className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}>
+                <button type="button" className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => navigate(withStudentPreview(`/materials/${material.id}/read?classId=${classId}`, previewAsStudent))}>
                   <FileText className="size-6 shrink-0 text-primary" aria-hidden="true" />
                   <span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><span className="block truncate font-semibold hover:text-primary">{material.title}</span>{isNew && <Badge variant="secondary">新</Badge>}{completed && <Badge variant="secondary"><CheckCircle2 />已读完</Badge>}</span><span className="mt-1 block text-xs text-muted-foreground">{formatFileSize(material.fileSize)} · {formatDate(material.createdAt)}{completed ? " · 已读完" : savedPage ? ` · 上次读到第 ${savedPage} 页` : ""}</span></span>
                 </button>
                 <div className="flex flex-wrap items-center gap-1 md:justify-end">
-                  <Button variant="ghost" size="sm" onClick={() => navigate(`/materials/${material.id}/read?classId=${classId}`)}><BookOpen />{completed ? "再读一遍" : savedPage ? "继续阅读" : "阅读"}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => navigate(withStudentPreview(`/materials/${material.id}/read?classId=${classId}`, previewAsStudent))}><BookOpen />{completed ? "再读一遍" : savedPage ? "继续阅读" : "阅读"}</Button>
                   <Button variant="ghost" size="sm" onClick={() => download(material.id)} disabled={downloadId === material.id}><Download />{downloadId === material.id ? "准备中…" : "下载"}</Button>
                   {canReorder && fullIndex >= 0 && (
                     <div className="flex items-center" aria-label={`调整${material.title}的顺序`}>
@@ -269,8 +275,8 @@ export default function ClassDetailPage() {
                       <Button variant="ghost" size="icon" aria-label={`下移${material.title}`} title="下移" disabled={fullIndex === trainingClass.materials.length - 1 || reordering} onClick={() => moveMaterial(fullIndex, 1)}><ArrowDown /></Button>
                     </div>
                   )}
-                  {isAdmin && <Button variant="ghost" size="sm" onClick={() => { setRenameTarget(material); setRenameTitle(material.title); }}><Pencil />重命名</Button>}
-                  {isAdmin && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`删除${material.title}`} onClick={() => setDeleteTarget(material)}><Trash2 /></Button>}
+                  {canManage && <Button variant="ghost" size="sm" onClick={() => { setRenameTarget(material); setRenameTitle(material.title); }}><Pencil />重命名</Button>}
+                  {canManage && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`删除${material.title}`} onClick={() => setDeleteTarget(material)}><Trash2 /></Button>}
                 </div>
               </article>
               );
@@ -279,18 +285,18 @@ export default function ClassDetailPage() {
         )}
       </section>
       ) : section === "drive" && visibleSections.includes("drive") ? (
-        <div className="mt-7"><ClassDrive classId={classId} isAdmin={Boolean(isAdmin)} /></div>
-      ) : section === "stats" && isAdmin ? (
+        <div className="mt-7"><ClassDrive classId={classId} isAdmin={canManage} previewAsStudent={previewAsStudent} /></div>
+      ) : section === "stats" && canManage ? (
         <div className="mt-7"><ClassStats classId={classId} /></div>
-      ) : section === "members" && isAdmin ? (
+      ) : section === "members" && canManage ? (
         <div className="mt-7"><ClassMembers classId={classId} /></div>
       ) : (
-        <div className="mt-7"><ClassCases classId={classId} isAdmin={Boolean(isAdmin)} newCaseIds={trainingClass.newCaseIds} /></div>
+        <div className="mt-7"><ClassCases classId={classId} isAdmin={canManage} previewAsStudent={previewAsStudent} newCaseIds={trainingClass.newCaseIds} /></div>
       )}
 
       <PdfUploadDialog classId={classId} open={uploadOpen} onOpenChange={setUploadOpen} />
-      {isAdmin && <ClassShareDialog classId={classId} className={trainingClass.name} open={shareOpen} onOpenChange={setShareOpen} />}
-      {isAdmin && <ClassFormDialog open={editOpen} onOpenChange={setEditOpen} trainingClass={trainingClass as EditableClass} />}
+      {canManage && <ClassShareDialog classId={classId} className={trainingClass.name} open={shareOpen} onOpenChange={setShareOpen} />}
+      {canManage && <ClassFormDialog open={editOpen} onOpenChange={setEditOpen} trainingClass={trainingClass as EditableClass} />}
 
       <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => { if (!open) setRenameTarget(null); }}>
         <DialogContent>

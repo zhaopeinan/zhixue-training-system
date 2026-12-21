@@ -9,13 +9,14 @@ import { storage, StorageError } from "./lib/storage";
 import { log } from "./lib/logger";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
 import { assertClassSectionOpen } from "./lib/classSections";
+import { previewRole } from "./lib/previewRole";
 
-async function assertMaterialAccess(classId: number, user: { id: number; role: "user" | "admin" }) {
+async function assertMaterialAccess(classId: number, user: { id: number; role: "user" | "admin" }, asStudent?: boolean) {
   const trainingClass = await getAccessibleClass(classId, user.role, { userId: user.id });
   if (!(await hasClassAccess(user.id, classId, user.role))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
   }
-  assertClassSectionOpen(user.role, Boolean(trainingClass.materialsEnabled), "materials");
+  assertClassSectionOpen(previewRole(user.role, asStudent), Boolean(trainingClass.materialsEnabled), "materials");
   return trainingClass;
 }
 
@@ -158,13 +159,14 @@ export const materialRouter = createRouter({
     }),
 
   url: authedQuery
-    .input(z.object({ materialId: z.number().int().positive(), download: z.boolean().default(false) }))
+    .input(z.object({ materialId: z.number().int().positive(), download: z.boolean().default(false), asStudent: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await assertMaterialAccess(material.classId, ctx.user);
+      await assertMaterialAccess(material.classId, ctx.user, input.asStudent);
       if (!input.download) {
-        return { url: `/api/material-content/${material.id}`, fileName: material.fileName };
+        const preview = input.asStudent && ctx.user.role === "admin" ? "?asStudent=1" : "";
+        return { url: `/api/material-content/${material.id}${preview}`, fileName: material.fileName };
       }
       try {
         const result = await storage.getPresignedUrl({ key: material.fileKey, download: true });
@@ -175,11 +177,11 @@ export const materialRouter = createRouter({
     }),
 
   progress: authedQuery
-    .input(z.object({ materialId: z.number().int().positive() }))
+    .input(z.object({ materialId: z.number().int().positive(), asStudent: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await assertMaterialAccess(material.classId, ctx.user);
+      await assertMaterialAccess(material.classId, ctx.user, input.asStudent);
       const [row] = await getDb().select().from(materialProgress).where(and(
         eq(materialProgress.userId, ctx.user.id),
         eq(materialProgress.materialId, input.materialId),

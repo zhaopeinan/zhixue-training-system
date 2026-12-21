@@ -6,6 +6,7 @@ import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
 import { assertClassSectionOpen } from "./lib/classSections";
+import { isStudentPreview, previewRole } from "./lib/previewRole";
 import { getDb } from "./queries/connection";
 import { storage, StorageError } from "./lib/storage";
 import { log } from "./lib/logger";
@@ -62,19 +63,19 @@ function logStorageError(operation: string, error: unknown) {
   });
 }
 
-async function assertClassMember(classId: number, user: User) {
+async function assertClassMember(classId: number, user: User, asStudent?: boolean) {
   const trainingClass = await getAccessibleClass(classId, user.role, { userId: user.id });
   if (!(await hasClassAccess(user.id, classId, user.role))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
   }
-  assertClassSectionOpen(user.role, Boolean(trainingClass.driveEnabled), "drive");
+  assertClassSectionOpen(previewRole(user.role, asStudent), Boolean(trainingClass.driveEnabled), "drive");
 }
 
-async function getFolderForUser(folderId: number, user: User) {
+async function getFolderForUser(folderId: number, user: User, asStudent?: boolean) {
   const [folder] = await getDb().select().from(driveFolders).where(eq(driveFolders.id, folderId)).limit(1);
   if (!folder) throw new TRPCError({ code: "NOT_FOUND", message: "文件夹不存在或已删除" });
-  await assertClassMember(folder.classId, user);
-  if (user.role !== "admin" && folder.accessMode === "selected") {
+  await assertClassMember(folder.classId, user, asStudent);
+  if (previewRole(user.role, asStudent) !== "admin" && folder.accessMode === "selected") {
     const [access] = await getDb()
       .select({ id: driveFolderAccess.id })
       .from(driveFolderAccess)
@@ -85,10 +86,10 @@ async function getFolderForUser(folderId: number, user: User) {
   return folder;
 }
 
-async function getFileForUser(fileId: number, user: User) {
+async function getFileForUser(fileId: number, user: User, asStudent?: boolean) {
   const [file] = await getDb().select().from(driveFiles).where(eq(driveFiles.id, fileId)).limit(1);
   if (!file) throw new TRPCError({ code: "NOT_FOUND", message: "文件不存在或已删除" });
-  await getFolderForUser(file.folderId, user);
+  await getFolderForUser(file.folderId, user, asStudent);
   return file;
 }
 
@@ -114,29 +115,30 @@ const folderFields = {
 
 export const driveRouter = createRouter({
   folders: authedQuery
-    .input(z.object({ classId: z.number().int().positive() }))
+    .input(z.object({ classId: z.number().int().positive(), asStudent: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
-      await assertClassMember(input.classId, ctx.user);
+      const viewRole = previewRole(ctx.user.role, input.asStudent);
+      await assertClassMember(input.classId, ctx.user, input.asStudent);
       const db = getDb();
       const rows = await db.select().from(driveFolders).where(eq(driveFolders.classId, input.classId)).orderBy(asc(driveFolders.createdAt));
       if (!rows.length) return [];
       const folderIds = rows.map((item) => item.id);
       const [accessRows, fileRows] = await Promise.all([
-        ctx.user.role === "admin"
+        viewRole === "admin"
           ? db.select({ folderId: driveFolderAccess.folderId, userId: driveFolderAccess.userId }).from(driveFolderAccess).where(inArray(driveFolderAccess.folderId, folderIds))
           : db.select({ folderId: driveFolderAccess.folderId, userId: driveFolderAccess.userId }).from(driveFolderAccess).where(and(inArray(driveFolderAccess.folderId, folderIds), eq(driveFolderAccess.userId, ctx.user.id))),
         db.select({ folderId: driveFiles.folderId }).from(driveFiles).where(inArray(driveFiles.folderId, folderIds)),
       ]);
       const granted = new Set(accessRows.map((item) => item.folderId));
       return rows
-        .filter((item) => ctx.user.role === "admin" || item.accessMode === "all" || granted.has(item.id))
+        .filter((item) => viewRole === "admin" || item.accessMode === "all" || granted.has(item.id))
         .map((item) => ({
           id: item.id,
           classId: item.classId,
           name: item.name,
           accessMode: item.accessMode,
           fileCount: fileRows.filter((file) => file.folderId === item.id).length,
-          allowedUserIds: ctx.user.role === "admin" ? accessRows.filter((access) => access.folderId === item.id).map((access) => access.userId) : [],
+          allowedUserIds: viewRole === "admin" ? accessRows.filter((access) => access.folderId === item.id).map((access) => access.userId) : [],
           createdAt: item.createdAt,
           updatedAt: item.updatedAt,
         }));
@@ -195,9 +197,10 @@ export const driveRouter = createRouter({
     }),
 
   files: authedQuery
-    .input(z.object({ folderId: z.number().int().positive() }))
+    .input(z.object({ folderId: z.number().int().positive(), asStudent: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
-      await getFolderForUser(input.folderId, ctx.user);
+      const viewRole = previewRole(ctx.user.role, input.asStudent);
+      await getFolderForUser(input.folderId, ctx.user, input.asStudent);
       const rows = await getDb()
         .select({
           id: driveFiles.id,
@@ -211,11 +214,12 @@ export const driveRouter = createRouter({
         .innerJoin(users, eq(driveFiles.uploadedBy, users.id))
         .where(eq(driveFiles.folderId, input.folderId))
         .orderBy(desc(driveFiles.createdAt));
+      const previewing = isStudentPreview(ctx.user.role, input.asStudent);
       return rows.map((file) => ({
         ...file,
-        isOwner: file.uploadedBy === ctx.user.id,
-        canDownload: ctx.user.role === "admin" || file.uploadedBy === ctx.user.id,
-        canDelete: ctx.user.role === "admin" || file.uploadedBy === ctx.user.id,
+        isOwner: !previewing && file.uploadedBy === ctx.user.id,
+        canDownload: !previewing && (viewRole === "admin" || file.uploadedBy === ctx.user.id),
+        canDelete: !previewing && (viewRole === "admin" || file.uploadedBy === ctx.user.id),
       }));
     }),
 
@@ -260,10 +264,13 @@ export const driveRouter = createRouter({
     }),
 
   downloadUrl: authedQuery
-    .input(z.object({ fileId: z.number().int().positive() }))
+    .input(z.object({ fileId: z.number().int().positive(), asStudent: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
-      const file = await getFileForUser(input.fileId, ctx.user);
-      if (ctx.user.role !== "admin" && file.uploadedBy !== ctx.user.id) {
+      const file = await getFileForUser(input.fileId, ctx.user, input.asStudent);
+      if (isStudentPreview(ctx.user.role, input.asStudent)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "预览模式仅查看网盘列表，不能下载文件" });
+      }
+      if (previewRole(ctx.user.role, input.asStudent) !== "admin" && file.uploadedBy !== ctx.user.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "其他同学上传的文件仅可查看列表，不能查看详情或下载" });
       }
       try {

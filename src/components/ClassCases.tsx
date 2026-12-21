@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CaseCreateDialog, type CaseForEdit } from "@/components/CaseCreateDialog";
 import { deadlineInfo } from "@/lib/deadlines";
 import { errorMessage, formatDate } from "@/lib/format";
+import { withStudentPreview } from "@/lib/studentPreview";
 import { trpc } from "@/providers/trpc";
 import { formatCaseTitle, isSubmissionSubmitted } from "@contracts/cases";
 
@@ -25,10 +26,10 @@ const caseMeta = {
   custom_skill_expert: { icon: BookOpenCheck, started: "开始", manage: "管理项目提交", start: "开始项目", draft: "已上传项目，可继续提交", continue: "继续上传", submitted: "查看已提交项目" },
 };
 
-export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: number; isAdmin: boolean; newCaseIds?: number[] }) {
+export function ClassCases({ classId, isAdmin, previewAsStudent = false, newCaseIds = [] }: { classId: number; isAdmin: boolean; previewAsStudent?: boolean; newCaseIds?: number[] }) {
   const navigate = useNavigate();
   const utils = trpc.useUtils();
-  const query = trpc.cases.list.useQuery({ classId }, { retry: false });
+  const query = trpc.cases.list.useQuery({ classId, asStudent: previewAsStudent }, { retry: false });
   const [createOpen, setCreateOpen] = useState(false);
   const [editingCase, setEditingCase] = useState<CaseForEdit | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
@@ -109,7 +110,7 @@ export function ClassCases({ classId, isAdmin, newCaseIds = [] }: { classId: num
                 </div>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setEditingCase(item)}><Pencil />配置案例</Button>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setStatus.mutate({ caseId: item.id, status: item.status === "active" ? "archived" : "active" })}>{item.status === "active" ? <Archive /> : <RotateCcw />}{pendingId === item.id ? "处理中…" : item.status === "active" ? "归档案例" : "恢复案例"}</Button>}
-                <Button type="button" onClick={() => { if (isAdmin) navigate(`/classes/${classId}/cases/${item.id}/submissions`); else navigate(`/classes/${classId}/cases/${item.id}`); }}>{isAdmin ? "查看提交" : isSubmissionSubmitted(item.submissionStatus) ? meta.submitted : item.submissionStatus === "draft" || item.submissionStatus === "returned" ? meta.continue : meta.start}<ArrowRight /></Button>
+                <Button type="button" onClick={() => { if (isAdmin) navigate(`/classes/${classId}/cases/${item.id}/submissions`); else navigate(withStudentPreview(`/classes/${classId}/cases/${item.id}`, previewAsStudent)); }}>{isAdmin ? "查看提交" : previewAsStudent ? "查看案例" : isSubmissionSubmitted(item.submissionStatus) ? meta.submitted : item.submissionStatus === "draft" || item.submissionStatus === "returned" ? meta.continue : meta.start}<ArrowRight /></Button>
               </div>
             </article>
             );

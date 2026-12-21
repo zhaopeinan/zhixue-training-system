@@ -53,6 +53,7 @@ import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
 import { writeAuditLog } from "./lib/audit";
+import { previewRole } from "./lib/previewRole";
 import { caseResultFileKeys } from "./lib/caseFiles";
 import { getDb } from "./queries/connection";
 import { storage } from "./lib/storage";
@@ -64,9 +65,9 @@ async function assertClassMember(classId: number, user: User) {
   }
 }
 
-async function getCaseForUser(caseId: number, user: User) {
+async function getCaseForUser(caseId: number, user: User, asStudent?: boolean) {
   const [item] = await getDb().select().from(trainingCases).where(eq(trainingCases.id, caseId)).limit(1);
-  if (!item || (user.role !== "admin" && item.status !== "active")) {
+  if (!item || (previewRole(user.role, asStudent) !== "admin" && item.status !== "active")) {
     throw new TRPCError({ code: "NOT_FOUND", message: "案例不存在或已归档" });
   }
   await assertClassMember(item.classId, user);
@@ -219,15 +220,16 @@ const caseFields = {
 };
 
 export const caseRouter = createRouter({
-  list: authedQuery.input(z.object({ classId: z.number().int().positive() })).query(async ({ ctx, input }) => {
+  list: authedQuery.input(z.object({ classId: z.number().int().positive(), asStudent: z.boolean().optional() })).query(async ({ ctx, input }) => {
     await assertClassMember(input.classId, ctx.user);
+    const viewRole = previewRole(ctx.user.role, input.asStudent);
     const db = getDb();
     const rows = await db.select().from(trainingCases).where(eq(trainingCases.classId, input.classId)).orderBy(asc(trainingCases.sortOrder), asc(trainingCases.id));
     const caseNumbers = new Map(rows.map((item, index) => [item.id, index + 1]));
-    const visible = ctx.user.role === "admin" ? rows : rows.filter((item) => item.status === "active");
+    const visible = viewRole === "admin" ? rows : rows.filter((item) => item.status === "active");
     if (!visible.length) return [];
     const ids = visible.map((item) => item.id);
-    const submissions = await db.select().from(caseSubmissions).where(ctx.user.role === "admin" ? inArray(caseSubmissions.caseId, ids) : and(inArray(caseSubmissions.caseId, ids), eq(caseSubmissions.userId, ctx.user.id)));
+    const submissions = await db.select().from(caseSubmissions).where(viewRole === "admin" ? inArray(caseSubmissions.caseId, ids) : and(inArray(caseSubmissions.caseId, ids), eq(caseSubmissions.userId, ctx.user.id)));
     return visible.map((item) => {
       const related = submissions.filter((submission) => submission.caseId === item.id);
       const own = related.find((submission) => submission.userId === ctx.user.id);
@@ -235,8 +237,8 @@ export const caseRouter = createRouter({
         id: item.id, classId: item.classId, caseType: item.caseType, title: item.title, description: item.description,
         workbuddyDownloadUrl: item.workbuddyDownloadUrl, sortOrder: item.sortOrder, dueAt: item.dueAt, caseNumber: caseNumbers.get(item.id) ?? 0, status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt,
         submissionStatus: own?.status ?? null, progress: own?.progress ?? 0, submittedAt: own?.submittedAt ?? null,
-        submissionCount: ctx.user.role === "admin" ? related.length : undefined,
-        submittedCount: ctx.user.role === "admin" ? related.filter((submission) => submission.status === "submitted" || submission.status === "reviewed").length : undefined,
+        submissionCount: viewRole === "admin" ? related.length : undefined,
+        submittedCount: viewRole === "admin" ? related.filter((submission) => submission.status === "submitted" || submission.status === "reviewed").length : undefined,
       };
     });
   }),
@@ -308,12 +310,12 @@ export const caseRouter = createRouter({
     return { ok: true };
   }),
 
-  get: authedQuery.input(z.object({ caseId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const item = await getCaseForUser(input.caseId, ctx.user);
+  get: authedQuery.input(z.object({ caseId: z.number().int().positive(), asStudent: z.boolean().optional() })).query(async ({ ctx, input }) => {
+    const item = await getCaseForUser(input.caseId, ctx.user, input.asStudent);
     const db = getDb();
     const ordered = await db.select({ id: trainingCases.id }).from(trainingCases).where(eq(trainingCases.classId, item.classId)).orderBy(asc(trainingCases.sortOrder), asc(trainingCases.id));
     const caseNumber = ordered.findIndex((entry) => entry.id === item.id) + 1;
-    if (ctx.user.role === "admin") return { ...item, caseNumber, submission: null };
+    if (previewRole(ctx.user.role, input.asStudent) === "admin") return { ...item, caseNumber, submission: null };
     const [submission] = await db.select().from(caseSubmissions).where(and(eq(caseSubmissions.caseId, item.id), eq(caseSubmissions.userId, ctx.user.id))).limit(1);
     return { ...item, caseNumber, submission: submission ? { ...submission, data: normalizeCaseData(item.caseType, submission.data) } : null };
   }),

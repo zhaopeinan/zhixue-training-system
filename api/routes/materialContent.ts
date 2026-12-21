@@ -4,6 +4,7 @@ import { materials } from "@db/schema";
 import { getSessionUser } from "../auth/session";
 import { getAccessibleClass, hasClassAccess } from "../classRouter";
 import { canAccessClassSection, classSectionClosedMessage } from "../lib/classSections";
+import { previewRole } from "../lib/previewRole";
 import { getDb } from "../queries/connection";
 import { storage } from "../lib/storage";
 
@@ -25,7 +26,8 @@ materialContentRoutes.get("/:id", async (c) => {
   if (!(await hasClassAccess(user.id, material.classId, user.role))) {
     return c.json({ error: "请先验证培训班访问密码" }, 403);
   }
-  if (!canAccessClassSection(user.role, Boolean(trainingClass.materialsEnabled))) {
+  const asStudent = c.req.query("asStudent") === "1";
+  if (!canAccessClassSection(previewRole(user.role, asStudent), Boolean(trainingClass.materialsEnabled))) {
     return c.json({ error: classSectionClosedMessage("materials") }, 403);
   }
   const bytes = await storage.readFile({ fileKey: material.fileKey });

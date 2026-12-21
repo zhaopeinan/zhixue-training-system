@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Archive, ArrowRight, BarChart3, BookOpenText, CalendarDays, ChevronRight, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, BarChart3, BookOpenText, CalendarDays, ChevronRight, Eye, FileText, LoaderCircle, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { UnlockClassDialog } from "@/components/UnlockClassDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { filterClasses, type ClassFilter } from "@/lib/classFilters";
+import { withStudentPreview } from "@/lib/studentPreview";
 import { errorMessage, formatDate } from "@/lib/format";
 import { formatTrainingDates } from "@/lib/trainingDates";
 import { trpc } from "@/providers/trpc";
@@ -199,6 +200,7 @@ export default function ClassListPage() {
                 <div className="flex shrink-0 items-center gap-1">
                   {isAdmin && (
                     <>
+                      <Button variant="ghost" size="icon" aria-label={`以学员身份查看${item.name}`} title="以学员身份查看" onClick={() => navigate(withStudentPreview(`/classes/${item.id}`, true))}><Eye /></Button>
                       <Button variant="ghost" size="icon" aria-label={`查看${item.name}统计`} onClick={() => navigate(`/classes/${item.id}?tab=stats`)}><BarChart3 /></Button>
                       <Button variant="ghost" size="icon" aria-label={item.status === "active" ? `结束${item.name}` : `重新开班${item.name}`} title={item.status === "active" ? "结束班级" : "重新开班"} disabled={statusPendingId === item.id} onClick={() => setStatus.mutate({ classId: item.id, name: item.name, category: item.category, description: item.description ?? "", status: item.status === "active" ? "archived" : "active" })}>{statusPendingId === item.id ? <LoaderCircle className="animate-spin" /> : item.status === "active" ? <Archive /> : <RotateCcw />}</Button>
                       <Button variant="ghost" size="icon" aria-label={`编辑${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}><Pencil /></Button>

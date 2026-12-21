@@ -20,9 +20,10 @@ type DriveFileItem = {
   createdAt: Date;
 };
 
-export function ClassDrive({ classId, isAdmin }: { classId: number; isAdmin: boolean }) {
+export function ClassDrive({ classId, isAdmin, previewAsStudent = false }: { classId: number; isAdmin: boolean; previewAsStudent?: boolean }) {
   const utils = trpc.useUtils();
-  const foldersQuery = trpc.drive.folders.useQuery({ classId });
+  const canMutate = !previewAsStudent;
+  const foldersQuery = trpc.drive.folders.useQuery({ classId, asStudent: previewAsStudent });
   const usersQuery = trpc.users.list.useQuery(undefined, { enabled: isAdmin });
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [folderFormOpen, setFolderFormOpen] = useState(false);
@@ -34,7 +35,7 @@ export function ClassDrive({ classId, isAdmin }: { classId: number; isAdmin: boo
 
   const folders = useMemo(() => foldersQuery.data ?? [], [foldersQuery.data]);
   const selectedFolder = folders.find((folder) => folder.id === selectedId) ?? null;
-  const filesQuery = trpc.drive.files.useQuery({ folderId: selectedId ?? 0 }, { enabled: Boolean(selectedId), retry: false });
+  const filesQuery = trpc.drive.files.useQuery({ folderId: selectedId ?? 0, asStudent: previewAsStudent }, { enabled: Boolean(selectedId), retry: false });
   const students = useMemo(() => (usersQuery.data ?? []).filter((user) => user.role === "user" && user.status === "active"), [usersQuery.data]);
 
   useEffect(() => {
@@ -66,7 +67,7 @@ export function ClassDrive({ classId, isAdmin }: { classId: number; isAdmin: boo
   async function download(fileId: number) {
     setDownloadId(fileId);
     try {
-      const result = await utils.drive.downloadUrl.fetch({ fileId });
+      const result = await utils.drive.downloadUrl.fetch({ fileId, asStudent: previewAsStudent });
       const anchor = document.createElement("a");
       anchor.href = result.url;
       anchor.download = result.fileName;
@@ -130,7 +131,7 @@ export function ClassDrive({ classId, isAdmin }: { classId: number; isAdmin: boo
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {isAdmin && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`删除文件夹${selectedFolder.name}`} onClick={() => setFolderDeleteTarget(selectedFolder)}><Trash2 /></Button>}
-                    <Button onClick={() => setUploadOpen(true)}><Upload />上传文件</Button>
+                    {canMutate && <Button onClick={() => setUploadOpen(true)}><Upload />上传文件</Button>}
                   </div>
                 </div>
 
@@ -148,14 +149,14 @@ export function ClassDrive({ classId, isAdmin }: { classId: number; isAdmin: boo
                         </div>
                         <div className="flex min-h-11 flex-wrap items-center gap-1 sm:justify-end">
                           {file.canDownload && <Button variant="ghost" size="sm" onClick={() => download(file.id)} disabled={downloadId === file.id}><Download />{downloadId === file.id ? "准备中…" : "下载"}</Button>}
-                          {file.canDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setFileDeleteTarget(file)}><Trash2 />删除</Button>}
-                          {!file.canDownload && !file.canDelete && <span className="px-3 text-xs text-muted-foreground">仅列表可见</span>}
+                          {canMutate && file.canDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setFileDeleteTarget(file)}><Trash2 />删除</Button>}
+                          {!file.canDownload && !(canMutate && file.canDelete) && <span className="px-3 text-xs text-muted-foreground">仅列表可见</span>}
                         </div>
                       </article>
                     ))}
                   </div>
                 ) : (
-                  <div className="py-16 text-center"><FileIcon className="mx-auto size-8 text-muted-foreground" /><p className="mt-3 text-sm font-semibold">文件夹还是空的</p><p className="mt-1 text-xs text-muted-foreground">上传第一个文件，与班级同学共享文件列表。</p></div>
+                  <div className="py-16 text-center"><FileIcon className="mx-auto size-8 text-muted-foreground" /><p className="mt-3 text-sm font-semibold">文件夹还是空的</p><p className="mt-1 text-xs text-muted-foreground">{previewAsStudent ? "当前预览按学员可见范围展示，不会上传或删除文件。" : "上传第一个文件，与班级同学共享文件列表。"}</p></div>
                 )}
               </>
             )}
@@ -164,7 +165,7 @@ export function ClassDrive({ classId, isAdmin }: { classId: number; isAdmin: boo
       )}
 
       {isAdmin && folderFormOpen && <DriveFolderDialog key={editingFolder?.id ?? "new"} classId={classId} folder={editingFolder} students={students} open onOpenChange={setFolderFormOpen} />}
-      <DriveUploadDialog folderId={selectedId ?? 0} folderName={selectedFolder?.name ?? ""} open={uploadOpen && Boolean(selectedFolder)} onOpenChange={setUploadOpen} />
+      {canMutate && <DriveUploadDialog folderId={selectedId ?? 0} folderName={selectedFolder?.name ?? ""} open={uploadOpen && Boolean(selectedFolder)} onOpenChange={setUploadOpen} />}
 
       <AlertDialog open={Boolean(folderDeleteTarget)} onOpenChange={(open) => { if (!open) setFolderDeleteTarget(null); }}>
         <AlertDialogContent>

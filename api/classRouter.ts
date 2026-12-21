@@ -9,6 +9,7 @@ import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
 import { writeAuditLog } from "./lib/audit";
 import { buildActivityTrend } from "./lib/activityTrend";
 import { canAccessClassSection } from "./lib/classSections";
+import { previewRole } from "./lib/previewRole";
 import { buildClassStats } from "./lib/classStats";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
@@ -174,12 +175,13 @@ export const classRouter = createRouter({
   }),
 
   get: authedQuery
-    .input(z.object({ classId: z.number().int().positive() }))
+    .input(z.object({ classId: z.number().int().positive(), asStudent: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
+      const viewRole = previewRole(ctx.user.role, input.asStudent);
       const row = await getAccessibleClass(input.classId, ctx.user.role, { userId: ctx.user.id });
       const db = getDb();
       let access: { createdAt: Date; lastSeenAt: Date | null } | undefined;
-      if (ctx.user.role !== "admin") {
+      if (viewRole !== "admin") {
         [access] = await db
           .select({ createdAt: classAccess.createdAt, lastSeenAt: classAccess.lastSeenAt })
           .from(classAccess)
@@ -188,7 +190,7 @@ export const classRouter = createRouter({
       }
       const unlocked = ctx.user.role === "admin" || Boolean(access);
       if (!unlocked) return { ...classSummary(row), unlocked: false, newCaseIds: [], materials: [] };
-      const materialsOpen = canAccessClassSection(ctx.user.role, Boolean(row.materialsEnabled));
+      const materialsOpen = canAccessClassSection(viewRole, Boolean(row.materialsEnabled));
       const materialRows = materialsOpen
         ? await db
             .select({
@@ -214,7 +216,7 @@ export const classRouter = createRouter({
             .where(eq(materials.classId, input.classId))
             .orderBy(asc(materials.sortOrder), desc(materials.createdAt))
         : [];
-      const newCaseRows: Array<{ id: number }> = ctx.user.role === "admin"
+      const newCaseRows: Array<{ id: number }> = viewRole === "admin"
         ? []
         : await db
             .select({ id: trainingCases.id })
