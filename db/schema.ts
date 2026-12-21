@@ -1,5 +1,6 @@
 import {
   bigint,
+  boolean,
   index,
   int,
   json,
@@ -70,6 +71,8 @@ export const trainingClasses = mysqlTable("training_classes", {
   description: text("description"),
   accessPasswordHash: varchar("accessPasswordHash", { length: 255 }).notNull(),
   trainingDates: json("trainingDates").$type<string[]>(),
+  materialsEnabled: boolean("materialsEnabled").default(true).notNull(),
+  driveEnabled: boolean("driveEnabled").default(true).notNull(),
   status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

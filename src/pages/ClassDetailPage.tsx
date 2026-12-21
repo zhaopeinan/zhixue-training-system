@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, CalendarDays, CheckCircle2, ClipboardList, Download, FileText, Folder, LockKeyhole, Pencil, Plus, Search, Share2, Trash2, Upload, Users } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -14,6 +14,8 @@ import { ClassMembers } from "@/components/ClassMembers";
 import { ClassFormDialog, type EditableClass } from "@/components/ClassFormDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { PdfUploadDialog } from "@/components/PdfUploadDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { errorMessage, formatDate, formatFileSize } from "@/lib/format";
@@ -21,6 +23,7 @@ import { formatTrainingDates } from "@/lib/trainingDates";
 import { filterMaterials, moveItem } from "@/lib/materialList";
 import { readPdfProgress } from "@/lib/pdfProgress";
 import { handleTabListKeyDown } from "@/lib/tabKeyboard";
+import { resolveClassSection, visibleClassSections, type ClassSection } from "@/lib/classSections";
 import { trpc } from "@/providers/trpc";
 
 type MaterialItem = { id: number; title: string; fileName: string; fileSize: number; createdAt: Date };
@@ -44,11 +47,27 @@ export default function ClassDetailPage() {
   const [downloadId, setDownloadId] = useState<number | null>(null);
   const [materialSearch, setMaterialSearch] = useState("");
   const [reordering, setReordering] = useState(false);
-  const [section, setSection] = useState<"materials" | "drive" | "cases" | "stats" | "members">(() => {
+  const [section, setSection] = useState<ClassSection>(() => {
     const tab = searchParams.get("tab");
     return tab === "drive" || tab === "cases" || tab === "stats" || tab === "members" ? tab : "materials";
   });
   const isAdmin = user?.role === "admin";
+  useEffect(() => {
+    if (!query.data?.unlocked) return;
+    const next = resolveClassSection(section, visibleClassSections({
+      isAdmin: Boolean(isAdmin),
+      materialsEnabled: query.data.materialsEnabled,
+      driveEnabled: query.data.driveEnabled,
+    }));
+    if (next !== section) setSection(next);
+  }, [isAdmin, query.data, section]);
+  const setSections = trpc.classes.setSections.useMutation({
+    onSuccess: async (result) => {
+      toast.success(`培训课件${result.materialsEnabled ? "已开放" : "已关闭"}，班级网盘${result.driveEnabled ? "已开放" : "已关闭"}`);
+      await Promise.all([query.refetch(), utils.classes.list.invalidate()]);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
 
   const unlock = trpc.classes.unlock.useMutation({
     onSuccess: async () => {
@@ -114,6 +133,11 @@ export default function ClassDetailPage() {
   if (query.isError || !query.data) return <div className="page-container"><Link to="/classes" className="inline-flex min-h-11 items-center gap-2 text-primary"><ArrowLeft />返回培训班</Link><div className="py-20 text-center"><p className="font-semibold">无法打开培训班</p><p className="mt-2 text-sm text-muted-foreground">{query.error ? errorMessage(query.error) : "培训班不存在"}</p><Button className="mt-5" variant="outline" onClick={() => query.refetch()}>重试</Button></div></div>;
 
   const trainingClass = query.data;
+  const visibleSections = visibleClassSections({
+    isAdmin: Boolean(isAdmin),
+    materialsEnabled: trainingClass.materialsEnabled,
+    driveEnabled: trainingClass.driveEnabled,
+  });
   if (!trainingClass.unlocked) {
     return (
       <div className="page-container">
@@ -166,14 +190,32 @@ export default function ClassDetailPage() {
       <ClassAnnouncements classId={classId} isAdmin={isAdmin} />
 
       <div className="mt-7 flex overflow-x-auto border-b print:hidden" role="tablist" aria-label="培训班内容" onKeyDown={handleTabListKeyDown}>
-        <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件</button>
+        {visibleSections.includes("materials") && <button type="button" role="tab" aria-selected={section === "materials"} tabIndex={section === "materials" ? 0 : -1} onClick={() => setSection("materials")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "materials" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BookOpen className="size-4" />培训课件{isAdmin && !trainingClass.materialsEnabled && <Badge variant="outline">未开放</Badge>}</button>}
         <button type="button" role="tab" aria-selected={section === "cases"} tabIndex={section === "cases" ? 0 : -1} onClick={() => setSection("cases")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "cases" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><ClipboardList className="size-4" />班级案例</button>
-        <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘</button>
+        {visibleSections.includes("drive") && <button type="button" role="tab" aria-selected={section === "drive"} tabIndex={section === "drive" ? 0 : -1} onClick={() => setSection("drive")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "drive" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Folder className="size-4" />班级网盘{isAdmin && !trainingClass.driveEnabled && <Badge variant="outline">未开放</Badge>}</button>}
         {isAdmin && <button type="button" role="tab" aria-selected={section === "stats"} tabIndex={section === "stats" ? 0 : -1} onClick={() => setSection("stats")} className={`relative flex min-h-12 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "stats" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><BarChart3 className="size-4" />班级统计</button>}
         {isAdmin && <button type="button" role="tab" aria-selected={section === "members"} tabIndex={section === "members" ? 0 : -1} onClick={() => setSection("members")} className={`relative flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-semibold ${section === "members" ? "text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground hover:text-foreground"}`}><Users className="size-4" />班级成员</button>}
       </div>
 
-      {section === "materials" ? (
+      {isAdmin && (section === "materials" || section === "drive") && (
+        <div className="mt-5 flex flex-col gap-3 rounded-lg border bg-secondary/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
+          <div>
+            <p className="text-sm font-semibold">{section === "materials" ? "向学员开放培训课件" : "向学员开放班级网盘"}</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">关闭后学员看不到该栏目，也无法打开其中的文件。管理员仍可继续上传和管理。</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="section-visibility" className="text-sm font-normal">{section === "materials" ? (trainingClass.materialsEnabled ? "已开放" : "已关闭") : (trainingClass.driveEnabled ? "已开放" : "已关闭")}</Label>
+            <Switch
+              id="section-visibility"
+              checked={section === "materials" ? trainingClass.materialsEnabled : trainingClass.driveEnabled}
+              disabled={setSections.isPending}
+              onCheckedChange={(checked) => setSections.mutate(section === "materials" ? { classId, materialsEnabled: checked } : { classId, driveEnabled: checked })}
+            />
+          </div>
+        </div>
+      )}
+
+      {section === "materials" && visibleSections.includes("materials") ? (
       <section className="mt-7" aria-labelledby="materials-heading">
         <div className="flex items-center justify-between">
           <div><h2 id="materials-heading" className="text-lg font-bold">培训材料</h2><p className="mt-1 text-xs text-muted-foreground">{materialSearch.trim() ? `显示 ${visibleMaterials.length} / ${trainingClass.materials.length} 份 PDF` : `共 ${trainingClass.materials.length} 份 PDF，全部归属于当前培训班`}</p></div>
@@ -236,7 +278,7 @@ export default function ClassDetailPage() {
           </div>
         )}
       </section>
-      ) : section === "drive" ? (
+      ) : section === "drive" && visibleSections.includes("drive") ? (
         <div className="mt-7"><ClassDrive classId={classId} isAdmin={Boolean(isAdmin)} /></div>
       ) : section === "stats" && isAdmin ? (
         <div className="mt-7"><ClassStats classId={classId} /></div>

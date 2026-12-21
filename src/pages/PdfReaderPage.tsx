@@ -53,7 +53,10 @@ export default function PdfReaderPage() {
       });
       if (!response.ok) {
         if (response.status === 401) throw new Error("登录状态已失效，请重新登录后再阅读");
-        if (response.status === 403) throw new Error("请先验证培训班访问密码");
+        if (response.status === 403) {
+          const payload = await response.json().catch(() => null) as { error?: string } | null;
+          throw new Error(payload?.error || "请先验证培训班访问密码");
+        }
         if (response.status === 404) throw new Error("课件不存在，或所属培训班已归档");
         throw new Error(`课件加载失败（${response.status}），请稍后重试`);
       }

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { TrainingDatePicker } from "@/components/TrainingDatePicker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,6 +21,8 @@ export type EditableClass = {
   description: string | null;
   status: "active" | "archived";
   trainingDates: string[];
+  materialsEnabled: boolean;
+  driveEnabled: boolean;
 };
 
 type ClassFormDialogProps = {
@@ -44,6 +48,8 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
     accessPassword: "",
     status: trainingClass?.status ?? "active" as "active" | "archived",
     trainingDates: trainingClass?.trainingDates ?? [],
+    materialsEnabled: trainingClass?.materialsEnabled ?? true,
+    driveEnabled: trainingClass?.driveEnabled ?? true,
   }));
   const [dateOpen, setDateOpen] = useState(false);
   const editing = Boolean(trainingClass);
@@ -73,7 +79,7 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
       return;
     }
     if (!trainingClass) {
-      create.mutate({ name: form.name, category: form.category, description: form.description, accessPassword: form.accessPassword, trainingDates: form.trainingDates });
+      create.mutate({ name: form.name, category: form.category, description: form.description, accessPassword: form.accessPassword, trainingDates: form.trainingDates, materialsEnabled: form.materialsEnabled, driveEnabled: form.driveEnabled });
       return;
     }
     update.mutate({
@@ -83,6 +89,8 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
       description: form.description,
       status: form.status,
       trainingDates: form.trainingDates,
+      materialsEnabled: form.materialsEnabled,
+      driveEnabled: form.driveEnabled,
       ...(form.accessPassword ? { accessPassword: form.accessPassword } : {}),
     });
   }
@@ -125,6 +133,18 @@ function ClassFormDialogContent({ onOpenChange, trainingClass }: ClassFormDialog
             </Popover>
             {form.trainingDates.length > 0 ? <div className="mt-2 flex flex-wrap gap-1.5">{form.trainingDates.map((date) => <button key={date} type="button" className="inline-flex min-h-7 items-center gap-1 rounded-full border bg-secondary/40 px-2.5 text-xs text-muted-foreground hover:border-primary/45 hover:text-foreground" onClick={() => setForm({ ...form, trainingDates: form.trainingDates.filter((item) => item !== date) })} aria-label={`移除 ${formatTrainingDates([date])}`}>{formatTrainingDates([date])}<X className="size-3" /></button>)}</div> : <p className="mt-2 text-xs text-muted-foreground">至少选择一天。可以只选一天，也可以选择多个不连续的日期。</p>}
             <p className="mt-1 text-xs text-muted-foreground">培训日期会显示在班级列表和班级详情中。</p>
+          </div>
+          <div className="space-y-3 rounded-lg border bg-secondary/20 p-4">
+            <p className="text-sm font-semibold">学员栏目</p>
+            <p className="text-xs leading-5 text-muted-foreground">关闭后学员看不到对应栏目，也无法打开其中的文件。管理员仍可继续上传和管理。</p>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="class-materials-enabled" className="cursor-pointer font-normal">向学员开放培训课件</Label>
+              <Switch id="class-materials-enabled" checked={form.materialsEnabled} onCheckedChange={(materialsEnabled) => setForm({ ...form, materialsEnabled })} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="class-drive-enabled" className="cursor-pointer font-normal">向学员开放班级网盘</Label>
+              <Switch id="class-drive-enabled" checked={form.driveEnabled} onCheckedChange={(driveEnabled) => setForm({ ...form, driveEnabled })} />
+            </div>
           </div>
           {editing && (
             <div>

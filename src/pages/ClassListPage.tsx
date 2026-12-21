@@ -187,7 +187,7 @@ export default function ClassListPage() {
                   </div>
                 )}
                 <div className="mt-auto flex items-center justify-between gap-3 pt-5 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5"><FileText className="size-4" />{item.materialCount} 份课件</span>
+                  <span className="flex items-center gap-1.5"><FileText className="size-4" />{isAdmin || item.materialsEnabled ? `${item.materialCount} 份课件` : "课件未开放"}</span>
                   <span>更新于 {formatDate(item.updatedAt)}</span>
                 </div>
               </button>

@@ -8,6 +8,7 @@ import { normalizePptGenerationData } from "@contracts/pptGeneration";
 import { normalizeVideoAnimationData } from "@contracts/videoAnimation";
 import { writeAuditLog } from "./lib/audit";
 import { buildActivityTrend } from "./lib/activityTrend";
+import { canAccessClassSection } from "./lib/classSections";
 import { buildClassStats } from "./lib/classStats";
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
@@ -24,6 +25,8 @@ function classSummary(row: typeof trainingClasses.$inferSelect) {
     description: row.description,
     status: row.status,
     trainingDates: normalizeTrainingDates(row.trainingDates),
+    materialsEnabled: Boolean(row.materialsEnabled),
+    driveEnabled: Boolean(row.driveEnabled),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -60,6 +63,8 @@ const classFields = {
   category: z.string().trim().min(1, "请填写培训分类").max(50),
   description: z.string().trim().max(1000, "简介最多 1000 字").optional(),
   trainingDates: z.array(trainingDateSchema).min(1, "请至少选择一天培训日期").max(90, "最多选择 90 天").optional(),
+  materialsEnabled: z.boolean().optional(),
+  driveEnabled: z.boolean().optional(),
 };
 
 export const classRouter = createRouter({
@@ -147,8 +152,12 @@ export const classRouter = createRouter({
       const submittedCaseCount = progress?.submitted ?? 0;
       return {
         ...classSummary(row),
-        materialCount: materialRows.filter((item) => item.classId === row.id).length,
-        driveFileCount: driveRows.filter((item) => item.classId === row.id).length,
+        materialCount: canAccessClassSection(ctx.user.role, Boolean(row.materialsEnabled))
+          ? materialRows.filter((item) => item.classId === row.id).length
+          : 0,
+        driveFileCount: canAccessClassSection(ctx.user.role, Boolean(row.driveEnabled))
+          ? driveRows.filter((item) => item.classId === row.id).length
+          : 0,
         memberCount,
         unlocked: ctx.user.role === "admin" || unlocked.has(row.id),
         caseCount,
@@ -179,29 +188,32 @@ export const classRouter = createRouter({
       }
       const unlocked = ctx.user.role === "admin" || Boolean(access);
       if (!unlocked) return { ...classSummary(row), unlocked: false, newCaseIds: [], materials: [] };
-      const materialRows = await db
-        .select({
-          id: materials.id,
-          classId: materials.classId,
-          title: materials.title,
-          fileName: materials.fileName,
-          fileSize: materials.fileSize,
-          sortOrder: materials.sortOrder,
-          createdAt: materials.createdAt,
-          updatedAt: materials.updatedAt,
-          // Compare inside MySQL, where both values are TIMESTAMP columns. This
-          // avoids mixing a JS date's timezone with the session timezone.
-          isNew: sql<number>`(${classAccess.lastSeenAt} is not null and ${materials.createdAt} > ${classAccess.lastSeenAt})`,
-          progressPage: materialProgress.page,
-          progressTotalPages: materialProgress.totalPages,
-          progressCompletedAt: materialProgress.completedAt,
-          progressLastReadAt: materialProgress.updatedAt,
-        })
-        .from(materials)
-        .leftJoin(classAccess, and(eq(classAccess.classId, materials.classId), eq(classAccess.userId, ctx.user.id)))
-        .leftJoin(materialProgress, and(eq(materialProgress.materialId, materials.id), eq(materialProgress.userId, ctx.user.id)))
-        .where(eq(materials.classId, input.classId))
-        .orderBy(asc(materials.sortOrder), desc(materials.createdAt));
+      const materialsOpen = canAccessClassSection(ctx.user.role, Boolean(row.materialsEnabled));
+      const materialRows = materialsOpen
+        ? await db
+            .select({
+              id: materials.id,
+              classId: materials.classId,
+              title: materials.title,
+              fileName: materials.fileName,
+              fileSize: materials.fileSize,
+              sortOrder: materials.sortOrder,
+              createdAt: materials.createdAt,
+              updatedAt: materials.updatedAt,
+              // Compare inside MySQL, where both values are TIMESTAMP columns. This
+              // avoids mixing a JS date's timezone with the session timezone.
+              isNew: sql<number>`(${classAccess.lastSeenAt} is not null and ${materials.createdAt} > ${classAccess.lastSeenAt})`,
+              progressPage: materialProgress.page,
+              progressTotalPages: materialProgress.totalPages,
+              progressCompletedAt: materialProgress.completedAt,
+              progressLastReadAt: materialProgress.updatedAt,
+            })
+            .from(materials)
+            .leftJoin(classAccess, and(eq(classAccess.classId, materials.classId), eq(classAccess.userId, ctx.user.id)))
+            .leftJoin(materialProgress, and(eq(materialProgress.materialId, materials.id), eq(materialProgress.userId, ctx.user.id)))
+            .where(eq(materials.classId, input.classId))
+            .orderBy(asc(materials.sortOrder), desc(materials.createdAt))
+        : [];
       const newCaseRows: Array<{ id: number }> = ctx.user.role === "admin"
         ? []
         : await db
@@ -478,6 +490,8 @@ export const classRouter = createRouter({
         category: input.category,
         description: input.description ?? "",
         trainingDates: normalizeTrainingDates(input.trainingDates),
+        materialsEnabled: input.materialsEnabled ?? true,
+        driveEnabled: input.driveEnabled ?? true,
         accessPasswordHash: await hashPassword(input.accessPassword),
       }).$returningId();
       return { id };
@@ -520,10 +534,35 @@ export const classRouter = createRouter({
         description: input.description ?? "",
         status: input.status,
         ...(input.trainingDates !== undefined ? { trainingDates: normalizeTrainingDates(input.trainingDates) } : {}),
+        ...(input.materialsEnabled !== undefined ? { materialsEnabled: input.materialsEnabled } : {}),
+        ...(input.driveEnabled !== undefined ? { driveEnabled: input.driveEnabled } : {}),
         ...(input.accessPassword ? { accessPasswordHash: await hashPassword(input.accessPassword) } : {}),
       }).where(eq(trainingClasses.id, input.classId));
       if (input.accessPassword) await db.delete(classAccess).where(eq(classAccess.classId, input.classId));
       return { ok: true, passwordChanged: Boolean(input.accessPassword) };
+    }),
+
+  setSections: adminQuery
+    .input(z.object({
+      classId: z.number().int().positive(),
+      materialsEnabled: z.boolean().optional(),
+      driveEnabled: z.boolean().optional(),
+    }).refine((value) => value.materialsEnabled !== undefined || value.driveEnabled !== undefined, "请至少调整一个栏目"))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const [existing] = await db.select().from(trainingClasses).where(eq(trainingClasses.id, input.classId)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "培训班不存在" });
+      const materialsEnabled = input.materialsEnabled ?? Boolean(existing.materialsEnabled);
+      const driveEnabled = input.driveEnabled ?? Boolean(existing.driveEnabled);
+      await db.update(trainingClasses).set({ materialsEnabled, driveEnabled }).where(eq(trainingClasses.id, input.classId));
+      await writeAuditLog({
+        actorId: ctx.user.id,
+        action: "class.set_sections",
+        targetType: "class",
+        targetId: input.classId,
+        detail: `培训课件：${materialsEnabled ? "开放" : "关闭"}；班级网盘：${driveEnabled ? "开放" : "关闭"}`,
+      });
+      return { materialsEnabled, driveEnabled };
     }),
 
   remove: adminQuery

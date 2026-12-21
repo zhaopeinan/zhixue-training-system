@@ -11,6 +11,7 @@ const actionLabels: Record<string, string> = {
   "class.revoke_access": "撤销班级访问",
   "announcement.create": "发布班级公告",
   "announcement.delete": "删除班级公告",
+  "class.set_sections": "调整班级栏目",
 };
 
 const targetLabels: Record<string, string> = {
@@ -29,7 +30,7 @@ export default function AdminAuditPage() {
         <div>
           <p className="text-sm font-semibold text-primary">运行保障</p>
           <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold tracking-tight"><ScrollText className="size-7 text-primary" aria-hidden="true" />审计日志</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">记录复核、账号安全、班级访问与公告等关键管理员操作，保留最近 100 条。不保存密码或文件内容。</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">记录复核、账号安全、班级访问、栏目开关与公告等关键管理员操作，保留最近 100 条。不保存密码或文件内容。</p>
         </div>
       </div>
 

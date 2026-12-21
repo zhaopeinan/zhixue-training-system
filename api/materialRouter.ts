@@ -8,6 +8,16 @@ import { getDb } from "./queries/connection";
 import { storage, StorageError } from "./lib/storage";
 import { log } from "./lib/logger";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
+import { assertClassSectionOpen } from "./lib/classSections";
+
+async function assertMaterialAccess(classId: number, user: { id: number; role: "user" | "admin" }) {
+  const trainingClass = await getAccessibleClass(classId, user.role, { userId: user.id });
+  if (!(await hasClassAccess(user.id, classId, user.role))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
+  }
+  assertClassSectionOpen(user.role, Boolean(trainingClass.materialsEnabled), "materials");
+  return trainingClass;
+}
 
 const MAX_PDF_SIZE = 30 * 1024 * 1024;
 
@@ -152,10 +162,7 @@ export const materialRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await getAccessibleClass(material.classId, ctx.user.role, { userId: ctx.user.id });
-      if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
-      }
+      await assertMaterialAccess(material.classId, ctx.user);
       if (!input.download) {
         return { url: `/api/material-content/${material.id}`, fileName: material.fileName };
       }
@@ -172,10 +179,7 @@ export const materialRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const [material] = await getDb().select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await getAccessibleClass(material.classId, ctx.user.role, { userId: ctx.user.id });
-      if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
-      }
+      await assertMaterialAccess(material.classId, ctx.user);
       const [row] = await getDb().select().from(materialProgress).where(and(
         eq(materialProgress.userId, ctx.user.id),
         eq(materialProgress.materialId, input.materialId),
@@ -193,10 +197,7 @@ export const materialRouter = createRouter({
       const db = getDb();
       const [material] = await db.select().from(materials).where(eq(materials.id, input.materialId)).limit(1);
       if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "课件不存在" });
-      await getAccessibleClass(material.classId, ctx.user.role, { userId: ctx.user.id });
-      if (!(await hasClassAccess(ctx.user.id, material.classId, ctx.user.role))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
-      }
+      await assertMaterialAccess(material.classId, ctx.user);
       const page = Math.min(input.page, input.totalPages);
       const [existing] = await db.select({ completedAt: materialProgress.completedAt }).from(materialProgress).where(and(
         eq(materialProgress.userId, ctx.user.id),

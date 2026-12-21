@@ -5,6 +5,7 @@ import { driveFiles, driveFolderAccess, driveFolders, users, type DriveFolder, t
 import { createRouter } from "./middleware";
 import { adminQuery, authedQuery } from "./auth/procedures";
 import { getAccessibleClass, hasClassAccess } from "./classRouter";
+import { assertClassSectionOpen } from "./lib/classSections";
 import { getDb } from "./queries/connection";
 import { storage, StorageError } from "./lib/storage";
 import { log } from "./lib/logger";
@@ -62,10 +63,11 @@ function logStorageError(operation: string, error: unknown) {
 }
 
 async function assertClassMember(classId: number, user: User) {
-  await getAccessibleClass(classId, user.role, { userId: user.id });
+  const trainingClass = await getAccessibleClass(classId, user.role, { userId: user.id });
   if (!(await hasClassAccess(user.id, classId, user.role))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "请先验证培训班访问密码" });
   }
+  assertClassSectionOpen(user.role, Boolean(trainingClass.driveEnabled), "drive");
 }
 
 async function getFolderForUser(folderId: number, user: User) {
