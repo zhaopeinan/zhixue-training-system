@@ -12,6 +12,7 @@ import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { materialContentRoutes } from "./routes/materialContent";
 import { localStorageContentRoutes } from "./routes/localStorageContent";
+import { caseSubmissionPackRoutes } from "./routes/caseSubmissionPack";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -99,6 +100,7 @@ app.post(
 );
 app.route("/api/material-content", materialContentRoutes);
 app.route("/api/local-storage", localStorageContentRoutes);
+app.route("/api/case-submissions", caseSubmissionPackRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:

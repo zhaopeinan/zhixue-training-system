@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Archive, ArrowDown, ArrowRight, ArrowUp, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Clock, Pencil, Plus, Presentation, RotateCcw, SearchCheck } from "lucide-react";
+import { Archive, ArrowDown, ArrowRight, ArrowUp, AudioLines, BookOpenCheck, CheckCircle2, Clapperboard, ClipboardList, Clock, Download, Pencil, Plus, Presentation, RotateCcw, SearchCheck } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CaseCreateDialog, type CaseForEdit } from "@/components/CaseCreateDialog";
 import { deadlineInfo } from "@/lib/deadlines";
+import { downloadCaseSubmissionPack } from "@/lib/downloadCasePack";
 import { errorMessage, formatDate } from "@/lib/format";
 import { withStudentPreview } from "@/lib/studentPreview";
 import { trpc } from "@/providers/trpc";
@@ -33,6 +34,19 @@ export function ClassCases({ classId, isAdmin, previewAsStudent = false, newCase
   const [createOpen, setCreateOpen] = useState(false);
   const [editingCase, setEditingCase] = useState<CaseForEdit | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
+  const [packingId, setPackingId] = useState<number | null>(null);
+
+  async function downloadPack(caseId: number) {
+    setPackingId(caseId);
+    try {
+      const fileName = await downloadCaseSubmissionPack(caseId);
+      toast.success(`已打包下载 ${fileName}`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setPackingId(null);
+    }
+  }
 
   const setStatus = trpc.cases.setStatus.useMutation({
     onMutate: ({ caseId }) => setPendingId(caseId),
@@ -110,6 +124,7 @@ export function ClassCases({ classId, isAdmin, previewAsStudent = false, newCase
                 </div>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setEditingCase(item)}><Pencil />配置案例</Button>}
                 {isAdmin && <Button type="button" variant="ghost" disabled={pendingId !== null} onClick={() => setStatus.mutate({ caseId: item.id, status: item.status === "active" ? "archived" : "active" })}>{item.status === "active" ? <Archive /> : <RotateCcw />}{pendingId === item.id ? "处理中…" : item.status === "active" ? "归档案例" : "恢复案例"}</Button>}
+                {isAdmin && <Button type="button" variant="outline" disabled={packingId !== null || !(item.submittedCount ?? 0)} onClick={() => void downloadPack(item.id)}><Download />{packingId === item.id ? "打包中…" : "一键下载作品"}</Button>}
                 <Button type="button" onClick={() => { if (isAdmin) navigate(`/classes/${classId}/cases/${item.id}/submissions`); else navigate(withStudentPreview(`/classes/${classId}/cases/${item.id}`, previewAsStudent)); }}>{isAdmin ? "查看提交" : previewAsStudent ? "查看案例" : isSubmissionSubmitted(item.submissionStatus) ? meta.submitted : item.submissionStatus === "draft" || item.submissionStatus === "returned" ? meta.continue : meta.start}<ArrowRight /></Button>
               </div>
             </article>

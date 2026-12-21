@@ -6,6 +6,7 @@ import { trpc } from "@/providers/trpc";
 
 const actionLabels: Record<string, string> = {
   "submission.review": "复核成果",
+  "submission.pack": "打包下载作品",
   "user.set_status": "修改账号状态",
   "user.reset_password": "重置密码",
   "class.revoke_access": "撤销班级访问",
@@ -16,6 +17,7 @@ const actionLabels: Record<string, string> = {
 
 const targetLabels: Record<string, string> = {
   submission: "提交",
+  case: "案例",
   user: "用户",
   class: "班级",
   announcement: "公告",

@@ -11,6 +11,7 @@ import { VideoAnimationForm } from "@/components/video-animation/VideoAnimationF
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { downloadCaseSubmissionPack } from "@/lib/downloadCasePack";
 import { errorMessage, formatDate } from "@/lib/format";
 import { buildSubmissionsCsv, filterSubmissions, isSubmittedStatus, submissionCounts, submissionStatusLabel, type SubmissionFilter } from "@/lib/submissionFilters";
 import { trpc } from "@/providers/trpc";
@@ -35,6 +36,7 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
   const [filter, setFilter] = useState<SubmissionFilter>("all");
   const [search, setSearch] = useState("");
   const [reviewTarget, setReviewTarget] = useState<{ submissionId: number; name: string } | null>(null);
+  const [packing, setPacking] = useState(false);
   const utils = trpc.useUtils();
   const submissionsQuery = trpc.cases.submissions.useQuery({ caseId }, { retry: false });
   const detailQuery = trpc.cases.submissionDetail.useQuery({ submissionId: selectedSubmissionId ?? 0 }, { enabled: Boolean(selectedSubmissionId), retry: false });
@@ -85,6 +87,18 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
     toast.success(`已导出 ${filtered.length} 名学员的提交情况`);
   }
 
+  async function downloadPack() {
+    setPacking(true);
+    try {
+      const fileName = await downloadCaseSubmissionPack(caseId);
+      toast.success(`已打包下载 ${fileName}`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setPacking(false);
+    }
+  }
+
   return (
     <section className="mt-8 border-t pt-7" aria-labelledby="submission-list-heading">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -113,6 +127,7 @@ export function CaseSubmissionsPanel({ caseId, caseType, caseTitle, workbuddyDow
               <Input className="form-input pl-9" placeholder="搜索姓名、账号或手机号" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="搜索学员" />
             </div>
             <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download />导出 CSV</Button>
+            <Button variant="outline" onClick={() => void downloadPack()} disabled={packing || counts.submitted === 0}><Download />{packing ? "打包中…" : "一键下载作品"}</Button>
           </div>
         </div>
       )}
