@@ -16,6 +16,7 @@ export type ClassMemberCsvRow = {
   submittedCount: number;
   notSubmittedCount: number;
   lastActivityAt: Date | string | null;
+  missingSelectedCases?: string;
 };
 
 function csvCell(value: string | number) {
@@ -59,18 +60,23 @@ export function buildClassCasesCsv(rows: ClassCaseCsvRow[]) {
 }
 
 export function buildClassMembersCsv(rows: ClassMemberCsvRow[]) {
-  const header = ["姓名", "账号", "状态", "完成率", "已提交", "未提交", "最近活动"];
+  const includeMissing = rows.some((row) => row.missingSelectedCases !== undefined);
+  const header = includeMissing
+    ? ["姓名", "账号", "状态", "完成率", "已提交", "未提交", "未交所选案例", "最近活动"]
+    : ["姓名", "账号", "状态", "完成率", "已提交", "未提交", "最近活动"];
   const lines = [header.map(csvCell).join(",")];
   for (const row of rows) {
-    lines.push([
+    const values = [
       row.name,
       row.username,
       row.userStatus === "active" ? "正常" : "已停用",
       `${row.completionRate}%`,
       row.submittedCount,
       row.notSubmittedCount,
-      localDateTime(row.lastActivityAt),
-    ].map(csvCell).join(","));
+    ];
+    if (includeMissing) values.push(row.missingSelectedCases ?? "");
+    values.push(localDateTime(row.lastActivityAt));
+    lines.push(values.map(csvCell).join(","));
   }
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

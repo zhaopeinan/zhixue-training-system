@@ -17,7 +17,10 @@ type MemberLike = {
   userStatus: "active" | "disabled";
   notSubmittedCount: number;
   lastActivityAt: Date | string | null;
+  submittedCaseIds?: number[];
 };
+
+export type MissingCaseMatch = "any" | "all";
 
 export type AttentionItem = {
   key: string;
@@ -44,21 +47,37 @@ export function filterStatsCases<T extends CaseLike>(
   });
 }
 
+export function missingSelectedCaseIds(submittedCaseIds: number[] | undefined, selectedCaseIds: number[]) {
+  const submitted = new Set(submittedCaseIds ?? []);
+  return selectedCaseIds.filter((caseId) => !submitted.has(caseId));
+}
+
+export function memberMissesSelectedCases(
+  submittedCaseIds: number[] | undefined,
+  selectedCaseIds: number[],
+  match: MissingCaseMatch = "any",
+) {
+  if (!selectedCaseIds.length) return true;
+  const missing = missingSelectedCaseIds(submittedCaseIds, selectedCaseIds);
+  return match === "all" ? missing.length === selectedCaseIds.length : missing.length > 0;
+}
+
 export function filterStatsMembers<T extends MemberLike>(
   rows: T[],
-  options: { filter: ClassMemberFilter; search?: string; now?: Date },
+  options: { filter: ClassMemberFilter; search?: string; now?: Date; caseIds?: number[]; caseMatch?: MissingCaseMatch },
 ) {
   const search = options.search?.trim().toLowerCase() ?? "";
   const now = options.now ?? new Date();
+  const caseIds = options.caseIds ?? [];
   return rows.filter((row) => {
     if (search && !`${row.name} ${row.username}`.toLowerCase().includes(search)) return false;
     if (options.filter === "disabled") return row.userStatus !== "active";
     if (options.filter === "notSubmitted") return row.notSubmittedCount > 0;
     if (options.filter === "inactive") {
       const activity = dateValue(row.lastActivityAt);
-      return !activity || now.getTime() - activity.getTime() > 7 * 24 * 60 * 60 * 1000;
+      if (activity && now.getTime() - activity.getTime() <= 7 * 24 * 60 * 60 * 1000) return false;
     }
-    return true;
+    return memberMissesSelectedCases(row.submittedCaseIds, caseIds, options.caseMatch ?? "any");
   });
 }
 

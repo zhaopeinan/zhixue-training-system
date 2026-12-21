@@ -47,12 +47,15 @@ export function buildClassStats(input: {
   const activeCaseIds = new Set(activeCases.map((item) => item.id));
   const activeSubmissions = input.submissions.filter((item) => activeCaseIds.has(item.caseId));
   const submissionsByUser = new Map<number, ClassStatsSubmissionRow[]>();
+  const allSubmissionsByUser = new Map<number, ClassStatsSubmissionRow[]>();
   const submissionsByCase = new Map<number, ClassStatsSubmissionRow[]>();
   for (const submission of activeSubmissions) {
     if (!submissionsByUser.has(submission.userId)) submissionsByUser.set(submission.userId, []);
     submissionsByUser.get(submission.userId)!.push(submission);
   }
   for (const submission of input.submissions) {
+    if (!allSubmissionsByUser.has(submission.userId)) allSubmissionsByUser.set(submission.userId, []);
+    allSubmissionsByUser.get(submission.userId)!.push(submission);
     if (!submissionsByCase.has(submission.caseId)) submissionsByCase.set(submission.caseId, []);
     submissionsByCase.get(submission.caseId)!.push(submission);
   }
@@ -61,12 +64,16 @@ export function buildClassStats(input: {
     const rows = submissionsByUser.get(member.userId) ?? [];
     const submittedCount = rows.filter((row) => isSubmitted(row.status)).length;
     const lastActivityAt = rows.reduce<Date | null>((latest, row) => !latest || row.updatedAt > latest ? row.updatedAt : latest, null);
+    const submittedCaseIds = (allSubmissionsByUser.get(member.userId) ?? [])
+      .filter((row) => isSubmitted(row.status))
+      .map((row) => row.caseId);
     return {
       ...member,
       submittedCount,
       notSubmittedCount: Math.max(0, activeCases.length - submittedCount),
       completionRate: rate(submittedCount, activeCases.length),
       lastActivityAt,
+      submittedCaseIds,
     };
   });
 

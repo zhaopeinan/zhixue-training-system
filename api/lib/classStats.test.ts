@@ -55,9 +55,9 @@ describe("buildClassStats", () => {
   it("calculates per-member progress against active cases", () => {
     const result = buildClassStats({ members, cases, submissions, materialCount: 0, driveFileCount: 0, driveFolderCount: 0, now: NOW });
     const first = result.members.find((item) => item.userId === 1);
-    expect(first).toMatchObject({ submittedCount: 1, notSubmittedCount: 1, completionRate: 50 });
+    expect(first).toMatchObject({ submittedCount: 1, notSubmittedCount: 1, completionRate: 50, submittedCaseIds: [10, 12] });
     const second = result.members.find((item) => item.userId === 2);
-    expect(second).toMatchObject({ submittedCount: 1, notSubmittedCount: 1, completionRate: 50 });
+    expect(second).toMatchObject({ submittedCount: 1, notSubmittedCount: 1, completionRate: 50, submittedCaseIds: [10] });
   });
 
   it("handles a class without members", () => {

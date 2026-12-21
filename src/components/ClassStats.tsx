@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buildClassCasesCsv, buildClassMembersCsv, dateStamp } from "@/lib/classStatsCsv";
-import { buildAttentionItems, filterStatsCases, filterStatsMembers, type ClassCaseFilter, type ClassMemberFilter } from "@/lib/classStatsFilters";
+import { buildAttentionItems, filterStatsCases, filterStatsMembers, missingSelectedCaseIds, type ClassCaseFilter, type ClassMemberFilter, type MissingCaseMatch } from "@/lib/classStatsFilters";
+import { formatCaseTitle } from "@contracts/cases";
 import { deadlineInfo } from "@/lib/deadlines";
 import { errorMessage, formatDate, formatDateTime } from "@/lib/format";
 import { trpc } from "@/providers/trpc";
@@ -25,18 +26,26 @@ const memberFilterOptions: Array<{ key: ClassMemberFilter; label: string }> = [
   { key: "disabled", label: "已停用" },
 ];
 
+const caseMatchOptions: Array<{ key: MissingCaseMatch; label: string }> = [
+  { key: "any", label: "任一未交" },
+  { key: "all", label: "全部未交" },
+];
+
 export function ClassStats({ classId }: { classId: number }) {
   const query = trpc.classes.stats.useQuery({ classId }, { retry: false, refetchInterval: 30_000 });
   const [caseFilter, setCaseFilter] = useState<ClassCaseFilter>("all");
   const [caseSearch, setCaseSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState<ClassMemberFilter>("all");
   const [memberSearch, setMemberSearch] = useState("");
+  const [selectedCaseIds, setSelectedCaseIds] = useState<number[]>([]);
+  const [caseMatch, setCaseMatch] = useState<MissingCaseMatch>("any");
   const [selectedMember, setSelectedMember] = useState<{ userId: number; name: string } | null>(null);
   const cases = useMemo(() => query.data?.cases ?? [], [query.data?.cases]);
   const members = useMemo(() => query.data?.members ?? [], [query.data?.members]);
   const activeCaseCount = query.data?.summary.activeCaseCount ?? 0;
+  const caseTitleById = useMemo(() => new Map(cases.map((item, index) => [item.id, formatCaseTitle(item.title, index + 1)])), [cases]);
   const filteredCases = useMemo(() => filterStatsCases(cases, { status: caseFilter, search: caseSearch }), [cases, caseFilter, caseSearch]);
-  const filteredMembers = useMemo(() => filterStatsMembers(members, { filter: memberFilter, search: memberSearch }), [members, memberFilter, memberSearch]);
+  const filteredMembers = useMemo(() => filterStatsMembers(members, { filter: memberFilter, search: memberSearch, caseIds: selectedCaseIds, caseMatch }), [members, memberFilter, memberSearch, selectedCaseIds, caseMatch]);
   const attention = useMemo(() => buildAttentionItems(cases, members, activeCaseCount), [cases, members, activeCaseCount]);
 
   if (query.isLoading) return <div className="space-y-4">{[1, 2, 3].map((item) => <div key={item} className="h-36 animate-pulse rounded-xl border bg-card" />)}</div>;
@@ -73,9 +82,21 @@ export function ClassStats({ classId }: { classId: number }) {
     toast.success("案例统计已导出");
   }
 
+  function toggleCaseFilter(caseId: number) {
+    setSelectedCaseIds((current) => current.includes(caseId) ? current.filter((id) => id !== caseId) : [...current, caseId]);
+  }
+
+  function missingCaseLabels(submittedCaseIds: number[] | undefined) {
+    return missingSelectedCaseIds(submittedCaseIds, selectedCaseIds).map((caseId) => caseTitleById.get(caseId) ?? `案例 ${caseId}`);
+  }
+
   function exportMembers() {
-    downloadCsv(`${safeName(trainingClass.name)}-学员统计-${dateStamp()}.csv`, buildClassMembersCsv(members));
-    toast.success("学员统计已导出");
+    const rows = filteredMembers.map((item) => ({
+      ...item,
+      missingSelectedCases: selectedCaseIds.length ? missingCaseLabels(item.submittedCaseIds).join("；") : undefined,
+    }));
+    downloadCsv(`${safeName(trainingClass.name)}-学员统计-${dateStamp()}.csv`, buildClassMembersCsv(rows));
+    toast.success(selectedCaseIds.length ? "已导出当前筛选的未交学员" : "学员统计已导出");
   }
 
   return (
@@ -149,7 +170,11 @@ export function ClassStats({ classId }: { classId: number }) {
                     <td className="px-3 py-3 text-xs">{deadline ? <span className={deadline.tone === "overdue" ? "font-semibold text-destructive" : "text-muted-foreground"}>{formatDate(deadline.due)}{deadline.tone === "overdue" ? " · 已截止" : ""}</span> : <span className="text-muted-foreground">未设置</span>}</td>
                     <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
                     <td className="px-3 py-3 text-right font-medium">{item.submittedCount}</td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">{item.notSubmittedCount}</td>
+                    <td className="px-3 py-3 text-right">
+                      <button type="button" className="font-medium text-primary underline-offset-2 hover:underline print:no-underline print:text-inherit" onClick={() => { setSelectedCaseIds([item.id]); setCaseMatch("any"); document.getElementById("member-stats-heading")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} aria-label={`筛选未交${item.title}的学员`}>
+                        {item.notSubmittedCount}
+                      </button>
+                    </td>
                   </tr>;
                 })}
               </tbody>
@@ -159,25 +184,49 @@ export function ClassStats({ classId }: { classId: number }) {
       </div>
 
       <div className="rounded-xl border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5"><div><h3 className="text-sm font-bold">学员完成情况</h3><p className="mt-1 text-xs text-muted-foreground">仅统计已输入班级密码解锁本班的学员；完成率以开放案例数为分母。</p></div><Badge variant="outline">{summary.memberCount} 名成员</Badge></div>
-        <div className="flex flex-col gap-2 border-b px-4 py-3 print:hidden sm:flex-row sm:items-center sm:px-5">
-          <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input className="form-input pl-9" placeholder="搜索学员姓名或账号" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} aria-label="搜索学员统计" /></div>
-          <div className="flex flex-wrap items-center gap-1.5">{memberFilterOptions.map((option) => <button key={option.key} type="button" aria-pressed={memberFilter === option.key} onClick={() => setMemberFilter(option.key)} className={`min-h-8 rounded-full border px-2.5 text-xs font-medium transition-colors ${memberFilter === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}<span className="ml-auto self-center text-xs text-muted-foreground">显示 {filteredMembers.length} / {members.length}</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5"><div><h3 id="member-stats-heading" className="text-sm font-bold">学员完成情况</h3><p className="mt-1 text-xs text-muted-foreground">仅统计已输入班级密码解锁本班的学员；完成率以开放案例数为分母。可按案例筛选未交学员，支持单选和多选。</p></div><Badge variant="outline">{summary.memberCount} 名成员</Badge></div>
+        <div className="space-y-3 border-b px-4 py-3 print:hidden sm:px-5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input className="form-input pl-9" placeholder="搜索学员姓名或账号" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} aria-label="搜索学员统计" /></div>
+            <div className="flex flex-wrap items-center gap-1.5">{memberFilterOptions.map((option) => <button key={option.key} type="button" aria-pressed={memberFilter === option.key} onClick={() => setMemberFilter(option.key)} className={`min-h-8 rounded-full border px-2.5 text-xs font-medium transition-colors ${memberFilter === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}<span className="ml-auto self-center text-xs text-muted-foreground">显示 {filteredMembers.length} / {members.length}</span></div>
+          </div>
+          {cases.length > 0 && (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-muted-foreground">按未交案例筛选，可单选或多选</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedCaseIds.length > 1 && caseMatchOptions.map((option) => <button key={option.key} type="button" aria-pressed={caseMatch === option.key} onClick={() => setCaseMatch(option.key)} className={`min-h-8 rounded-full border px-2.5 text-xs font-medium transition-colors ${caseMatch === option.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>{option.label}</button>)}
+                  {selectedCaseIds.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedCaseIds([]); setCaseMatch("any"); }}>清除案例筛选</Button>}
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="按未交案例筛选学员">
+                {cases.map((item, index) => {
+                  const selected = selectedCaseIds.includes(item.id);
+                  return <button key={item.id} type="button" aria-pressed={selected} onClick={() => toggleCaseFilter(item.id)} className={`min-h-8 max-w-full rounded-full border px-2.5 text-xs font-medium transition-colors ${selected ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:border-primary/45 hover:text-foreground"}`}>{formatCaseTitle(item.title, index + 1)}{item.status === "archived" ? " · 已归档" : ""}</button>;
+                })}
+              </div>
+              {selectedCaseIds.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{selectedCaseIds.length === 1 ? "当前列出尚未提交该案例的学员。" : caseMatch === "all" ? "当前列出所选案例全部未交的学员。" : "当前列出所选案例中至少有一项未交的学员。"}</p>}
+            </div>
+          )}
         </div>
         {filteredMembers.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">{members.length ? "没有匹配的学员。" : "还没有学员解锁本班。"}</p> : (
           <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full min-w-[720px] text-left text-sm print:min-w-0 print:text-[10px]">
-              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">未提交</th><th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium">操作</th></tr></thead>
+              <thead className="border-b bg-secondary/25 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium sm:px-5">学员</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">完成率</th><th className="px-3 py-3 text-right font-medium">已提交</th><th className="px-3 py-3 text-right font-medium">未提交</th>{selectedCaseIds.length > 0 && <th className="px-4 py-3 font-medium">未交所选案例</th>}<th className="px-4 py-3 font-medium">最近活动</th><th className="px-4 py-3 font-medium">操作</th></tr></thead>
               <tbody className="divide-y">
-                {filteredMembers.map((item) => <tr key={item.userId} className="align-middle">
+                {filteredMembers.map((item) => {
+                  const missingLabels = selectedCaseIds.length ? missingCaseLabels(item.submittedCaseIds) : [];
+                  return <tr key={item.userId} className="align-middle">
                   <td className="max-w-[220px] px-4 py-3 sm:px-5"><p className="truncate font-semibold">{item.name}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">@{item.username}</p></td>
                   <td className="px-3 py-3">{item.userStatus === "active" ? <Badge variant="secondary">正常</Badge> : <Badge variant="outline">已停用</Badge>}</td>
                   <td className="px-3 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.completionRate}%` }} /></div><span className="w-10 text-right text-xs font-semibold text-primary">{item.completionRate}%</span></div></td>
                   <td className="px-3 py-3 text-right font-medium">{item.submittedCount}</td>
                   <td className="px-3 py-3 text-right text-muted-foreground">{item.notSubmittedCount}</td>
+                  {selectedCaseIds.length > 0 && <td className="max-w-[240px] px-4 py-3 text-xs text-muted-foreground">{missingLabels.join("、") || "—"}</td>}
                   <td className="px-4 py-3 text-xs text-muted-foreground">{item.lastActivityAt ? formatDateTime(item.lastActivityAt) : "暂无案例活动"}</td>
                   <td className="px-4 py-3"><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedMember({ userId: item.userId, name: item.name })}>明细</Button></td>
-                </tr>)}
+                </tr>;
+                })}
               </tbody>
             </table>
           </div>

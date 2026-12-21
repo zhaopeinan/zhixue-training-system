@@ -8,8 +8,9 @@ const cases = [
   { title: "会议纪要", status: "active" as const, dueAt: new Date(2026, 11, 20), completionRate: 40, memberCount: 4, notSubmittedCount: 2 },
 ];
 const members = [
-  { userId: 1, name: "甲", username: "u1", userStatus: "active" as const, notSubmittedCount: 2, lastActivityAt: new Date(2026, 11, 15) },
-  { userId: 2, name: "乙", username: "u2", userStatus: "disabled" as const, notSubmittedCount: 1, lastActivityAt: null },
+  { userId: 1, name: "甲", username: "u1", userStatus: "active" as const, notSubmittedCount: 2, lastActivityAt: new Date(2026, 11, 15), submittedCaseIds: [11] },
+  { userId: 2, name: "乙", username: "u2", userStatus: "disabled" as const, notSubmittedCount: 1, lastActivityAt: null, submittedCaseIds: [10, 11] },
+  { userId: 3, name: "丙", username: "u3", userStatus: "active" as const, notSubmittedCount: 0, lastActivityAt: new Date(2026, 11, 16), submittedCaseIds: [10, 11, 12] },
 ];
 
 describe("class stats filters", () => {
@@ -23,6 +24,12 @@ describe("class stats filters", () => {
     expect(filterStatsMembers(members, { filter: "notSubmitted" })).toHaveLength(2);
     expect(filterStatsMembers(members, { filter: "disabled" })[0]?.name).toBe("乙");
     expect(filterStatsMembers(members, { filter: "all", search: "u2" })[0]?.name).toBe("乙");
+  });
+
+  it("filters members who have not submitted selected cases", () => {
+    expect(filterStatsMembers(members, { filter: "all", caseIds: [10] }).map((item) => item.name)).toEqual(["甲"]);
+    expect(filterStatsMembers(members, { filter: "all", caseIds: [10, 12], caseMatch: "any" }).map((item) => item.name)).toEqual(["甲", "乙"]);
+    expect(filterStatsMembers(members, { filter: "all", caseIds: [10, 12], caseMatch: "all" }).map((item) => item.name)).toEqual(["甲"]);
   });
 
   it("builds a prioritized attention list", () => {
